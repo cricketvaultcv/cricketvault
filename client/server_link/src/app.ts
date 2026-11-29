@@ -85,6 +85,12 @@ const upload = multer({
   limits: { fileSize: 20 * 1024 * 1024, files: 6 },
 });
 const communityInvite = () => process.env.COMMUNITY_INVITE_URL?.trim() || undefined;
+const mentorshipCommunityInvite = (subscription: any) => {
+  const invite = communityInvite();
+  const requiredPlanName = (process.env.COMMUNITY_MENTORSHIP_PLAN_NAME || "Monthly Mentorship").trim().toLowerCase();
+  const purchasedPlanName = String(subscription?.planSnapshot?.name || "").trim().toLowerCase();
+  return invite && purchasedPlanName === requiredPlanName ? invite : undefined;
+};
 app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
 app.use(helmet());
 const allowedClientOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
@@ -764,7 +770,7 @@ app.post(
       "Your email is verified and your player account is ready. Explore coaching plans and start your cricket development journey.",
       true,
     );
-    res.json({ verified: true, email: user.email, communityInviteUrl: communityInvite() });
+    res.json({ verified: true, email: user.email });
   }),
 );
 app.post(
@@ -3256,6 +3262,7 @@ app.post(
     res.json({
       subscription: await Subscription.findById(sub._id),
       payment: result.payment,
+      communityInviteUrl: mentorshipCommunityInvite(sub),
     });
   }),
 );

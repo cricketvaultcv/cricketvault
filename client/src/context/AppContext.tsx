@@ -344,7 +344,7 @@ interface AppContextType {
   requestPlayerRefund: (subscriptionId: string) => Promise<PlayerRefundPreview>;
   validateSubscriptionCoupon: (planId: string, code: string) => Promise<CouponQuote>;
   cancelPendingSubscription: (subscriptionId: string) => Promise<void>;
-  purchaseSubscription: (planId: string, method: 'UPI' | 'Cards' | 'Net Banking' | 'Wallets', couponCode?: string) => Promise<{ success: boolean; message?: string; subscription?: PlayerSubscription }>;
+  purchaseSubscription: (planId: string, method: 'UPI' | 'Cards' | 'Net Banking' | 'Wallets', couponCode?: string) => Promise<{ success: boolean; message?: string; subscription?: PlayerSubscription; communityInviteUrl?: string }>;
   requestCoach: (coachId: string, notes?: string) => Promise<{ success: boolean; message?: string }>;
   respondToCoachRequest: (requestId: string, status: 'accepted' | 'rejected', reason?: string) => Promise<void>;
   reassignCoach: (coachId: string) => Promise<{ success: boolean; message?: string }>;
@@ -701,6 +701,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const purchaseSubscription: AppContextType['purchaseSubscription'] = async (planId, _method, couponCode) => {
     let pendingSubscriptionId: string | null = null;
+    let communityInviteUrl: string | undefined;
     try {
       const pending = subscriptions.find((item) => item.status === 'pending_payment');
       pendingSubscriptionId = pending?.id || null;
@@ -725,7 +726,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             description: text(object(object(rawSub).planSnapshot).name, 'Coaching plan'),
             handler: async (result) => {
               try {
-                await apiClient.post(`/payments/${idOf(payment)}/verify`, result);
+                const verification = await apiClient.post(`/payments/${idOf(payment)}/verify`, result);
+                communityInviteUrl = typeof verification.data.communityInviteUrl === 'string'
+                  ? verification.data.communityInviteUrl
+                  : undefined;
                 resolve();
               } catch (error) {
                 reject(error);
@@ -746,6 +750,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notify.success('Subscription payment completed.');
       return {
         success: true,
+        communityInviteUrl,
         subscription: mapSubscription(
           { ...object(rawSub), status: 'AWAITING_COACH', paymentState: 'VERIFIED' },
           { ...payment, state: 'VERIFIED' },
