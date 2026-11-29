@@ -34,6 +34,8 @@ const userSchema = new Schema(
       emailAlerts: { type: Boolean, default: true },
       smsAlerts: { type: Boolean, default: false },
     },
+    profilePicUrl: String,
+    profilePicPublicId: String,
   },
   opts,
 );
@@ -68,6 +70,7 @@ const playerSchema = new Schema(
     improvements: [String],
     availability: String,
     photo: String,
+    photoPublicId: String,
   },
   opts,
 );
@@ -93,6 +96,15 @@ const coachSchema = new Schema(
     activeCount: { type: Number, default: 0 },
     approved: { type: Boolean, default: false },
     photo: String,
+    photoPublicId: String,
+    gallery: {
+      type: [{ secureUrl: { type: String, required: true }, publicId: String }],
+      default: undefined,
+      validate: {
+        validator: (images: Array<{ secureUrl: string }> | undefined) => !images || (images.length >= 3 && images.length <= 4),
+        message: "Coach gallery must contain 3 or 4 images",
+      },
+    },
   },
   opts,
 );
@@ -400,6 +412,12 @@ const resourceSchema = new Schema(
     level: { type: String, default: "All Levels" },
     description: { type: String, required: true },
     coverImage: { type: String, default: "" },
+    coverImageUrl: String,
+    coverImagePublicId: String,
+    previewPages: { type: [{ secureUrl: { type: String, required: true }, publicId: String }], default: [] },
+    ebookPdfUrl: String,
+    ebookPdfPublicId: String,
+    externalBookUrl: String,
     author: { type: String, required: true },
     whatInside: [String],
     rating: { type: Number, default: 0, min: 0, max: 5 },

@@ -27,6 +27,7 @@ export interface CoachProfile {
   approved?: boolean;
   available?: boolean;
   capacity?: number;
+  gallery?: string[];
 }
 
 export interface User {
@@ -42,6 +43,7 @@ export interface User {
   role: UserRole;
   status?: 'ACTIVE' | 'PENDING' | 'DISABLED';
   avatar: string;
+  profilePicUrl?: string;
   phone?: string;
   location: string;
   cricketProfile?: CricketProfile;
@@ -170,6 +172,9 @@ export interface CricketResource {
   reviewsCount: number;
   description: string;
   coverImage: string;
+  coverImageUrl?: string;
+  previewPageUrls: string[];
+  externalBookUrl?: string;
   author: string;
   whatInside: string[];
 }

@@ -9,6 +9,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
+import multer from "multer";
 import { z } from "zod";
 import mongoose from "mongoose";
 import { OAuth2Client } from "google-auth-library";
@@ -72,12 +73,18 @@ import {
   awardReferralForFirstPurchase,
 } from "./referrals.js";
 import { reportOperationalIssue } from "./monitoring.js";
+import { uploadImage, uploadPdf } from "./cloudinary.js";
 const secret = () => {
   if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required");
   return process.env.JWT_SECRET;
 };
 const app = express();
 const googleOAuthClient = new OAuth2Client();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024, files: 6 },
+});
+const communityInvite = () => process.env.COMMUNITY_INVITE_URL?.trim() || undefined;
 app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
 app.use(helmet());
 const allowedClientOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
@@ -757,7 +764,7 @@ app.post(
       "Your email is verified and your player account is ready. Explore coaching plans and start your cricket development journey.",
       true,
     );
-    res.json({ verified: true, email: user.email });
+    res.json({ verified: true, email: user.email, communityInviteUrl: communityInvite() });
   }),
 );
 app.post(
@@ -1374,6 +1381,25 @@ app.put(
     res.json({ profile });
   }),
 );
+app.post(
+  "/api/v1/players/me/profile-picture",
+  ...roles("PLAYER"),
+  upload.single("image"),
+  asyncRoute(async (req: Authed, res) => {
+    if (!req.file) throw Object.assign(new Error("Choose a profile image to upload"), { status: 400 });
+    const media = await uploadImage(req.file, "cricketvault/player-profiles");
+    const profile = await Player.findOneAndUpdate(
+      { user: req.user!.id },
+      { $set: { photo: media.secureUrl, photoPublicId: media.publicId } },
+      { new: true, upsert: true },
+    );
+    await User.updateOne(
+      { _id: req.user!.id },
+      { $set: { profilePicUrl: media.secureUrl, profilePicPublicId: media.publicId } },
+    );
+    res.json({ profile, profilePicUrl: media.secureUrl });
+  }),
+);
 app.get(
   "/api/v1/coaches",
   asyncRoute(async (req, res) => {
@@ -1422,13 +1448,36 @@ app.put(
         formats: z.array(z.string()).optional(),
         available: z.boolean().optional(),
         location: z.string().max(200).optional(),
+        gallery: z.array(z.string().url()).min(3).max(4).optional(),
       })
       .parse(req.body);
+    const update = {
+      ...body,
+      ...(body.gallery ? { gallery: body.gallery.map((secureUrl) => ({ secureUrl })) } : {}),
+    };
     res.json({
-      profile: await Coach.findOneAndUpdate({ user: req.user!.id }, body, {
+      profile: await Coach.findOneAndUpdate({ user: req.user!.id }, update, {
         new: true,
       }),
     });
+  }),
+);
+app.post(
+  "/api/v1/coaches/me/gallery",
+  ...roles("COACH"),
+  upload.array("images", 4),
+  asyncRoute(async (req: Authed, res) => {
+    const files = (req.files || []) as Express.Multer.File[];
+    if (files.length < 3 || files.length > 4)
+      throw Object.assign(new Error("Upload exactly 3 or 4 coach gallery images"), { status: 400 });
+    const gallery = await Promise.all(files.map((file) => uploadImage(file, "cricketvault/coach-galleries")));
+    const profile = await Coach.findOneAndUpdate(
+      { user: req.user!.id },
+      { $set: { gallery } },
+      { new: true, runValidators: true },
+    );
+    if (!profile) throw Object.assign(new Error("Coach profile not found"), { status: 404 });
+    res.json({ profile });
   }),
 );
 app.get(
@@ -2373,6 +2422,23 @@ app.get(
     res.json({ resourceIds: purchases.map((purchase) => String(purchase.resource)) });
   }),
 );
+app.get(
+  "/api/v1/resources/:id/content",
+  ...roles("PLAYER", "COACH", "ADMIN"),
+  asyncRoute(async (req: Authed, res) => {
+    const resource = await Resource.findOne({ _id: req.params.id, published: true });
+    if (!resource) throw Object.assign(new Error("Resource not found"), { status: 404 });
+    const allowed = resource.pricePaise === 0 || req.user!.role === "ADMIN" || Boolean(await ResourcePurchase.exists({
+      user: req.user!.id,
+      resource: resource._id,
+      status: "VERIFIED",
+    }));
+    if (!allowed) throw Object.assign(new Error("Purchase this resource before opening the e-book"), { status: 403 });
+    const contentUrl = resource.ebookPdfUrl || resource.externalBookUrl;
+    if (!contentUrl) throw Object.assign(new Error("This e-book file has not been published yet"), { status: 404 });
+    res.json({ contentUrl });
+  }),
+);
 app.post(
   "/api/v1/resources/:id/purchase",
   ...roles("PLAYER", "COACH"),
@@ -2479,6 +2545,33 @@ app.post(
   }),
 );
 app.post(
+  "/api/v1/admin/resources/assets",
+  ...roles("ADMIN"),
+  upload.fields([
+    { name: "ebook", maxCount: 1 },
+    { name: "cover", maxCount: 1 },
+    { name: "previews", maxCount: 4 },
+  ]),
+  asyncRoute(async (req, res) => {
+    const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+    const ebook = files?.ebook?.[0];
+    const cover = files?.cover?.[0];
+    const previews = files?.previews || [];
+    if (!ebook && !cover && previews.length === 0)
+      throw Object.assign(new Error("Choose at least one e-book asset to upload"), { status: 400 });
+    const [ebookMedia, coverMedia, previewPages] = await Promise.all([
+      ebook ? uploadPdf(ebook, "cricketvault/ebooks") : undefined,
+      cover ? uploadImage(cover, "cricketvault/ebook-covers") : undefined,
+      Promise.all(previews.map((file) => uploadImage(file, "cricketvault/ebook-previews"))),
+    ]);
+    res.status(201).json({
+      ebook: ebookMedia,
+      cover: coverMedia,
+      previewPages,
+    });
+  }),
+);
+app.post(
   "/api/v1/admin/resources",
   ...roles("ADMIN"),
   asyncRoute(async (req, res) => {
@@ -2490,10 +2583,18 @@ app.post(
         level: z.string().min(1),
         description: z.string().min(1),
         coverImage: z.string().url().or(z.literal("")),
+        coverImageUrl: z.string().url().optional(),
+        coverImagePublicId: z.string().optional(),
+        previewPages: z.array(z.object({ secureUrl: z.string().url(), publicId: z.string() })).max(4).default([]),
+        ebookPdfUrl: z.string().url().optional(),
+        ebookPdfPublicId: z.string().optional(),
+        externalBookUrl: z.string().url().optional(),
         author: z.string().min(1),
         whatInside: z.array(z.string()),
       })
       .parse(req.body);
+    if (!data.ebookPdfUrl && !data.externalBookUrl)
+      throw Object.assign(new Error("Upload an e-book PDF or provide an external book link"), { status: 400 });
     const resource = await Resource.create({
       ...data,
       published: true,
@@ -2501,6 +2602,37 @@ app.post(
       reviewsCount: 0,
     });
     res.status(201).json({ resource });
+  }),
+);
+app.patch(
+  "/api/v1/admin/resources/:id",
+  ...roles("ADMIN"),
+  asyncRoute(async (req, res) => {
+    const data = z.object({
+      title: z.string().min(2).optional(),
+      category: z.string().min(1).optional(),
+      pricePaise: z.number().int().min(0).optional(),
+      level: z.string().min(1).optional(),
+      description: z.string().min(1).optional(),
+      coverImage: z.string().url().or(z.literal("")).optional(),
+      coverImageUrl: z.string().url().optional(),
+      coverImagePublicId: z.string().optional(),
+      previewPages: z.array(z.object({ secureUrl: z.string().url(), publicId: z.string() })).max(4).optional(),
+      ebookPdfUrl: z.string().url().optional(),
+      ebookPdfPublicId: z.string().optional(),
+      externalBookUrl: z.string().url().optional(),
+      author: z.string().min(1).optional(),
+      whatInside: z.array(z.string()).optional(),
+      published: z.boolean().optional(),
+    }).parse(req.body);
+    const existing = await Resource.findById(req.params.id);
+    if (!existing) throw Object.assign(new Error("Resource not found"), { status: 404 });
+    const ebookPdfUrl = data.ebookPdfUrl ?? existing.ebookPdfUrl;
+    const externalBookUrl = data.externalBookUrl ?? existing.externalBookUrl;
+    if (!ebookPdfUrl && !externalBookUrl)
+      throw Object.assign(new Error("An e-book needs a PDF upload or an external book link"), { status: 400 });
+    const resource = await Resource.findByIdAndUpdate(req.params.id, data, { new: true, runValidators: true });
+    res.json({ resource });
   }),
 );
 app.delete(
@@ -3888,6 +4020,8 @@ app.use((_req, _res, next) =>
   next(Object.assign(new Error("Route not found"), { status: 404 })),
 );
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof multer.MulterError)
+    return res.status(400).json({ error: "Upload is too large or contains too many files" });
   if (err instanceof z.ZodError)
     return res
       .status(400)

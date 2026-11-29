@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { useApp } from '../../context/AppContext';
 import { notify } from '../../services/toast';
-import { User, Save, CheckCircle2, Award, ShieldCheck, DollarSign } from 'lucide-react';
+import { User, Save, CheckCircle2, Award, ShieldCheck, DollarSign, ImagePlus, X, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export const CoachProfileSettingsPage: React.FC = () => {
-  const { currentUser, updateCoachProfile } = useApp();
+  const { currentUser, updateCoachProfile, uploadCoachGallery } = useApp();
   const prof = currentUser?.coachProfile;
 
   const [specialization, setSpecialization] = useState(
@@ -17,6 +17,8 @@ export const CoachProfileSettingsPage: React.FC = () => {
   const [bio, setBio] = useState(prof?.bio || '');
   const [isAvailable, setIsAvailable] = useState(prof?.isAvailable ?? true);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [galleryUrls, setGalleryUrls] = useState<string[]>(prof?.gallery || []);
+  const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
 
   useEffect(() => {
     if (!prof) return;
@@ -26,6 +28,7 @@ export const CoachProfileSettingsPage: React.FC = () => {
     setApproach(prof.approach);
     setBio(prof.bio);
     setIsAvailable(prof.isAvailable);
+    setGalleryUrls(prof.gallery || []);
   }, [prof]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -43,6 +46,21 @@ export const CoachProfileSettingsPage: React.FC = () => {
       setTimeout(() => setSavedSuccess(false), 2500);
     } catch (error) {
       notify.error(error instanceof Error ? error.message : 'Unable to save coach profile.');
+    }
+  };
+  const reorderGallery = (index: number, direction: -1 | 1) => {
+    const next = [...galleryUrls];
+    const target = index + direction;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    setGalleryUrls(next);
+  };
+  const saveGallery = async () => {
+    try {
+      if (galleryFiles.length) await uploadCoachGallery(galleryFiles);
+      else await updateCoachProfile({ gallery: galleryUrls });
+    } catch (error) {
+      notify.error(error instanceof Error ? error.message : 'Unable to update coach gallery.');
     }
   };
 
@@ -142,6 +160,28 @@ export const CoachProfileSettingsPage: React.FC = () => {
               className="w-full p-3 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-[#00BFA6]"
             />
           </div>
+
+          <section className="border-t border-slate-100 pt-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-xs font-bold text-slate-800">Coach photo gallery</h3>
+                <p className="mt-1 text-[11px] text-slate-500">Use 3–4 images. The first image is shown first to players.</p>
+              </div>
+              <label className="cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">
+                <ImagePlus className="mr-1 inline h-4 w-4" /> Replace images
+                <input type="file" accept="image/*" multiple className="sr-only" onChange={(event) => setGalleryFiles(Array.from(event.target.files || []).slice(0, 4))} />
+              </label>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {(galleryFiles.length ? galleryFiles.map((file) => URL.createObjectURL(file)) : galleryUrls).map((url, index) => (
+                <div key={`${url}-${index}`} className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                  <img src={url} alt={`Gallery ${index + 1}`} className="h-24 w-full object-cover" />
+                  {!galleryFiles.length && <div className="flex justify-between p-1 text-slate-600"><button type="button" onClick={() => reorderGallery(index, -1)}><ChevronLeft className="h-4 w-4" /></button><button type="button" onClick={() => setGalleryUrls(galleryUrls.filter((_, itemIndex) => itemIndex !== index))}><X className="h-4 w-4" /></button><button type="button" onClick={() => reorderGallery(index, 1)}><ChevronRight className="h-4 w-4" /></button></div>}
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={() => void saveGallery()} disabled={galleryFiles.length > 0 && (galleryFiles.length < 3 || galleryFiles.length > 4)} className="mt-3 rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Save gallery</button>
+          </section>
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">

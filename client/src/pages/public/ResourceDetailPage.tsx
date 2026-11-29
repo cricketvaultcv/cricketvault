@@ -4,6 +4,7 @@ import { Navbar } from '../../components/layout/Navbar';
 import { Footer } from '../../components/layout/Footer';
 import { useApp } from '../../context/AppContext';
 import { notify } from '../../services/toast';
+import { apiClient } from '../../services/api';
 import {
   ArrowLeft,
   Star,
@@ -49,6 +50,18 @@ export const ResourceDetailPage: React.FC = () => {
       setPurchasedSuccess(true);
     } catch (error) {
       notify.error(error instanceof Error ? error.message : 'Unable to add this resource to your library.');
+    }
+  };
+  const openEbook = async () => {
+    if (!currentUser) {
+      navigate('/login?redirect=/resources/' + resource.id);
+      return;
+    }
+    try {
+      const { data } = await apiClient.get(`/resources/${resource.id}/content`);
+      window.open(data.contentUrl, '_blank', 'noopener,noreferrer');
+    } catch (error) {
+      notify.error(error instanceof Error ? error.message : 'Unable to open this e-book.');
     }
   };
 
@@ -172,7 +185,7 @@ export const ResourceDetailPage: React.FC = () => {
                   You can access this resource from your library.
                 </p>
                 <button
-                  onClick={() => setShowPreviewModal(true)}
+                  onClick={() => void openEbook()}
                   className="px-6 py-2.5 rounded-xl bg-[#00BFA6] text-[#0F172A] font-bold text-xs"
                 >
                   Read Resource
@@ -182,7 +195,7 @@ export const ResourceDetailPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
                 {isPurchased ? (
                   <button
-                    onClick={() => setShowPreviewModal(true)}
+                    onClick={() => void openEbook()}
                     className="flex-1 py-3 px-6 rounded-xl bg-[#00BFA6] hover:bg-[#00D6BA] text-[#0F172A] font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-colors"
                   >
                     <BookOpen className="w-4 h-4" />
@@ -232,6 +245,13 @@ export const ResourceDetailPage: React.FC = () => {
 
             <div className="p-6 overflow-y-auto space-y-4 text-xs text-slate-700 leading-relaxed font-sans">
               <p>{resource.description}</p>
+              {resource.previewPageUrls.length > 0 && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {resource.previewPageUrls.map((url, index) => (
+                    <img key={url} src={url} alt={`Preview page ${index + 1}`} className="w-full rounded-xl border border-slate-200" />
+                  ))}
+                </div>
+              )}
               {resource.whatInside.length > 0 && (
                 <ul className="list-disc pl-5 space-y-2">
                   {resource.whatInside.map((item) => <li key={item}>{item}</li>)}

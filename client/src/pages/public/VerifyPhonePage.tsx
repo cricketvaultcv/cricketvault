@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Loader2, Smartphone } from 'lucide-react';
+import { CheckCircle2, Loader2, Smartphone, Users, X } from 'lucide-react';
 import { Logo } from '../../components/common/Logo';
 import { apiClient, apiErrorMessage } from '../../services/api';
 
@@ -13,14 +13,20 @@ export const VerifyPhonePage: React.FC = () => {
   const [verified, setVerified] = useState(false);
   const [error, setError] = useState('');
   const [resendMessage, setResendMessage] = useState('');
+  const [communityInviteUrl, setCommunityInviteUrl] = useState('');
+  const [showCommunityInvite, setShowCommunityInvite] = useState(false);
 
   const verify = async (event: React.FormEvent) => {
     event.preventDefault();
     setLoading(true);
     setError('');
     try {
-      await apiClient.post('/auth/phone-verification/verify', { email, otp });
+      const { data } = await apiClient.post('/auth/phone-verification/verify', { email, otp });
       setVerified(true);
+      if (typeof data.communityInviteUrl === 'string' && data.communityInviteUrl) {
+        setCommunityInviteUrl(data.communityInviteUrl);
+        setShowCommunityInvite(true);
+      }
     } catch (requestError) {
       setError(apiErrorMessage(requestError));
     } finally {
@@ -103,6 +109,16 @@ export const VerifyPhonePage: React.FC = () => {
           </>
         )}
       </section>
+      {showCommunityInvite && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
+          <section role="dialog" aria-modal="true" className="w-full max-w-md rounded-3xl bg-white p-6 text-slate-800 shadow-2xl">
+            <div className="flex items-start justify-between"><div className="rounded-xl bg-emerald-100 p-3 text-emerald-700"><Users className="h-6 w-6" /></div><button onClick={() => setShowCommunityInvite(false)} className="text-slate-500"><X className="h-5 w-5" /></button></div>
+            <h2 className="mt-4 text-xl font-extrabold">Join the CricketVault community</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">Get live-session updates, practice discussions, and community support from fellow cricketers.</p>
+            <div className="mt-5 flex gap-3"><a href={communityInviteUrl} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-[#00BFA6] px-4 py-3 text-sm font-bold text-[#0F172A]">Join community</a><button onClick={() => setShowCommunityInvite(false)} className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold">Maybe later</button></div>
+          </section>
+        </div>
+      )}
     </main>
   );
 };

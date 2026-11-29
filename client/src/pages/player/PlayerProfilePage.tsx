@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export const PlayerProfilePage: React.FC = () => {
-  const { currentUser, updatePlayerProfile } = useApp();
+  const { currentUser, updatePlayerProfile, uploadPlayerProfilePicture } = useApp();
   const profile = currentUser?.cricketProfile;
 
   const [playingRole, setPlayingRole] = useState<CricketProfile['playingRole']>(
@@ -88,6 +88,17 @@ export const PlayerProfilePage: React.FC = () => {
       notify.error(error instanceof Error ? error.message : 'Unable to save player profile.');
     }
   };
+  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const image = event.target.files?.[0];
+    if (!image) return;
+    try {
+      await uploadPlayerProfilePicture(image);
+    } catch (error) {
+      notify.error(error instanceof Error ? error.message : 'Unable to upload profile photo.');
+    } finally {
+      event.target.value = '';
+    }
+  };
 
   return (
     <DashboardLayout role="player">
@@ -135,14 +146,10 @@ export const PlayerProfilePage: React.FC = () => {
                 alt={currentUser?.name}
                 className="w-20 h-20 rounded-2xl object-cover border-2 border-[#00BFA6] shadow-sm"
               />
-              <button
-                type="button"
-                onClick={() => notify.info('Profile photo uploads are not configured yet.')}
-                className="absolute inset-0 bg-black/40 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white"
-                title="Change Photo Preview"
-              >
+              <label className="absolute inset-0 cursor-pointer bg-black/40 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white" title="Change profile photo">
                 <Camera className="w-5 h-5" />
-              </button>
+                <input type="file" accept="image/*" className="sr-only" onChange={handlePhotoChange} />
+              </label>
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">{currentUser?.name}</h2>

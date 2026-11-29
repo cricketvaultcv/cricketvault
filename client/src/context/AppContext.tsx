@@ -77,7 +77,8 @@ const mapUser = (raw: unknown): User => {
     referralCode: text(doc.referralCode),
     referralReviewCredits: number(doc.referralReviewCredits),
     status: text(doc.status, 'ACTIVE') as User['status'],
-    avatar: text(player.photo, text(coach.photo, avatarFallback)),
+    avatar: text(doc.profilePicUrl, text(player.photo, text(coach.photo, avatarFallback))),
+    profilePicUrl: text(doc.profilePicUrl, text(player.photo)) || undefined,
     location: text(player.location, text(coach.location)),
     createdAt: dateText(doc.createdAt),
   };
@@ -113,6 +114,7 @@ const mapUser = (raw: unknown): User => {
       approved: Boolean(coach.approved),
       available: Boolean(coach.available),
       capacity: number(coach.capacity),
+      gallery: list(coach.gallery).map((item) => text(object(item).secureUrl)).filter(Boolean),
     };
   }
   return user;
@@ -273,7 +275,10 @@ const mapResource = (raw: unknown): CricketResource => {
     rating: number(doc.rating),
     reviewsCount: number(doc.reviewsCount),
     description: text(doc.description),
-    coverImage: text(doc.coverImage, avatarFallback),
+    coverImage: text(doc.coverImageUrl, text(doc.coverImage, avatarFallback)),
+    coverImageUrl: text(doc.coverImageUrl) || undefined,
+    previewPageUrls: list(doc.previewPages).map((item) => text(object(item).secureUrl)).filter(Boolean),
+    externalBookUrl: text(doc.externalBookUrl) || undefined,
     author: text(doc.author),
     whatInside: list(doc.whatInside).map(String),
   };
@@ -315,7 +320,9 @@ interface AppContextType {
   setGuestMode: () => void;
   refresh: () => Promise<void>;
   updatePlayerProfile: (profile: Partial<CricketProfile>) => Promise<void>;
+  uploadPlayerProfilePicture: (image: File) => Promise<void>;
   updateCoachProfile: (profile: Partial<CoachProfile>) => Promise<void>;
+  uploadCoachGallery: (images: File[]) => Promise<void>;
   updateAdminCoach: (
     profileId: string,
     update: { approved?: boolean; available?: boolean; capacity?: number },
@@ -345,7 +352,7 @@ interface AppContextType {
   submitCoachReview: (videoId: string, reviewData: { technicalObservations: string; strengths: string[]; areasToImprove: string[]; drills: RecommendedDrill[]; tasks: ActionPlanTask[] }) => Promise<{ success: boolean; message?: string }>;
   toggleActionPlanTask: (videoId: string, taskId: string) => Promise<void>;
   purchaseResource: (resourceId: string) => Promise<void>;
-  addResource: (resource: Omit<CricketResource, 'id'>) => Promise<void>;
+  addResource: (resource: Omit<CricketResource, 'id'> & { ebookFile?: File; coverFile?: File; previewFiles?: File[]; externalBookUrl?: string }) => Promise<void>;
   deleteResource: (id: string) => Promise<void>;
   markNotificationAsRead: (id: string) => Promise<void>;
   markAllNotificationsAsRead: () => Promise<void>;
@@ -615,6 +622,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await runRefresh();
     notify.success('Player profile saved.');
   };
+  const uploadPlayerProfilePicture = async (image: File) => {
+    const body = new FormData();
+    body.append('image', image);
+    await apiClient.post('/players/me/profile-picture', body);
+    await runRefresh();
+    notify.success('Profile photo updated.');
+  };
   const updateCoachProfile = async (profile: Partial<CoachProfile>) => {
     await apiClient.put('/coaches/me', {
       bio: profile.bio,
@@ -624,9 +638,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       specialties: profile.specialization?.split('&').map((item) => item.trim()),
       levels: profile.supportedRoles,
       available: profile.isAvailable,
+      gallery: profile.gallery,
     });
     await runRefresh();
     notify.success('Coach profile saved.');
+  };
+  const uploadCoachGallery = async (images: File[]) => {
+    if (images.length < 3 || images.length > 4) throw new Error('Choose 3 or 4 gallery images.');
+    const body = new FormData();
+    images.forEach((image) => body.append('images', image));
+    await apiClient.post('/coaches/me/gallery', body);
+    await runRefresh();
+    notify.success('Coach gallery updated.');
   };
   const updateAdminCoach: AppContextType['updateAdminCoach'] = async (profileId, update) => {
     await apiClient.patch(`/admin/coaches/${profileId}`, update);
@@ -871,13 +894,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notify.success('Resource purchased and added to your library.');
   };
   const addResource: AppContextType['addResource'] = async (resource) => {
+    const uploadBody = new FormData();
+    if (resource.ebookFile) uploadBody.append('ebook', resource.ebookFile);
+    if (resource.coverFile) uploadBody.append('cover', resource.coverFile);
+    resource.previewFiles?.forEach((file) => uploadBody.append('previews', file));
+    const uploaded = resource.ebookFile || resource.coverFile || resource.previewFiles?.length
+      ? (await apiClient.post('/admin/resources/assets', uploadBody)).data
+      : {};
     await apiClient.post('/admin/resources', {
       title: resource.title,
       category: resource.category,
       pricePaise: Math.round(resource.price * 100),
       level: resource.level,
       description: resource.description,
-      coverImage: resource.coverImage,
+      coverImage: uploaded.cover?.secureUrl || resource.coverImage,
+      coverImageUrl: uploaded.cover?.secureUrl,
+      coverImagePublicId: uploaded.cover?.publicId,
+      previewPages: uploaded.previewPages || [],
+      ebookPdfUrl: uploaded.ebook?.secureUrl,
+      ebookPdfPublicId: uploaded.ebook?.publicId,
+      externalBookUrl: resource.externalBookUrl || undefined,
       author: resource.author,
       whatInside: resource.whatInside,
     });
@@ -904,8 +940,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider value={{
       currentUser, authInitialized, users, plans, subscriptions, coachRequests, videos, resources,
       notifications, activities, activeSubscription, assignedCoach, purchasedResourceIds,
-      login, loginWithGoogle, register, logout, setGuestMode: logout, refresh, updatePlayerProfile,
-      updateCoachProfile, updateAdminCoach, createAdminCoach, getAdminUserDeletionPreview, deleteAdminUser, getPlayerRefundPreview, requestPlayerRefund, validateSubscriptionCoupon, cancelPendingSubscription, purchaseSubscription, requestCoach, respondToCoachRequest,
+      login, loginWithGoogle, register, logout, setGuestMode: logout, refresh, updatePlayerProfile, uploadPlayerProfilePicture,
+      updateCoachProfile, uploadCoachGallery, updateAdminCoach, createAdminCoach, getAdminUserDeletionPreview, deleteAdminUser, getPlayerRefundPreview, requestPlayerRefund, validateSubscriptionCoupon, cancelPendingSubscription, purchaseSubscription, requestCoach, respondToCoachRequest,
       reassignCoach, submitVideoLink, submitCoachReview, toggleActionPlanTask,
       purchaseResource, addResource, deleteResource, markNotificationAsRead,
       markAllNotificationsAsRead, resetDemoData: logout,

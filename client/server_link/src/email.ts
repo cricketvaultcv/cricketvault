@@ -68,7 +68,7 @@ function parseEmailSender(from: string) {
  * readable footer that works in common email clients.
  */
 function brandedEmailHtml(content: string, preheader?: string) {
-  const clientUrl = process.env.CLIENT_URL?.trim().replace(/\/$/, "") || "https://cricketvault.tech";
+  const clientUrl = process.env.CLIENT_URL?.trim().replace(/\/$/, "") || "https://yourdomain.in";
   const logoUrl = process.env.EMAIL_LOGO_URL?.trim() || `${clientUrl}/cricketvault-logo.png`;
   const safeLogoUrl = escapeHtml(logoUrl);
   const safeClientUrl = escapeHtml(clientUrl);

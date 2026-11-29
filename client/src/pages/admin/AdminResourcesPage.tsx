@@ -14,10 +14,14 @@ export const AdminResourcesPage: React.FC = () => {
   const [isFree, setIsFree] = useState(false);
   const [author, setAuthor] = useState('');
   const [description, setDescription] = useState('');
+  const [externalBookUrl, setExternalBookUrl] = useState('');
+  const [ebookFile, setEbookFile] = useState<File | undefined>();
+  const [coverFile, setCoverFile] = useState<File | undefined>();
+  const [previewFiles, setPreviewFiles] = useState<File[]>([]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || (!ebookFile && !externalBookUrl.trim())) return;
 
     try {
       await addResource({
@@ -30,13 +34,22 @@ export const AdminResourcesPage: React.FC = () => {
       reviewsCount: 0,
       description,
       coverImage: '',
+      previewPageUrls: [],
       author: author.trim() || currentUser?.name || '',
       whatInside: [],
+      ebookFile,
+      coverFile,
+      previewFiles,
+      externalBookUrl: externalBookUrl.trim() || undefined,
       });
 
       setShowAddModal(false);
       setTitle('');
       setDescription('');
+      setExternalBookUrl('');
+      setEbookFile(undefined);
+      setCoverFile(undefined);
+      setPreviewFiles([]);
     } catch (error) {
       notify.error(error instanceof Error ? error.message : 'Unable to publish resource.');
     }
@@ -135,6 +148,17 @@ export const AdminResourcesPage: React.FC = () => {
                   placeholder="e.g. Masterclass on Playing Spin"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300"
                 />
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <p className="font-bold text-slate-700">E-book file or external link</p>
+                <input type="file" accept="application/pdf" onChange={(event) => setEbookFile(event.target.files?.[0])} className="block w-full text-xs" />
+                <p className="text-center text-[10px] text-slate-400">or</p>
+                <input type="url" value={externalBookUrl} onChange={(event) => setExternalBookUrl(event.target.value)} placeholder="https://… external book link" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
+                <label className="block font-bold text-slate-700">Cover image</label>
+                <input type="file" accept="image/*" onChange={(event) => setCoverFile(event.target.files?.[0])} className="block w-full text-xs" />
+                <label className="block font-bold text-slate-700">Preview page images (up to 4)</label>
+                <input type="file" accept="image/*" multiple onChange={(event) => setPreviewFiles(Array.from(event.target.files || []).slice(0, 4))} className="block w-full text-xs" />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

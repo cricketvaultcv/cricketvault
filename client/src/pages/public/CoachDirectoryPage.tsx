@@ -258,6 +258,13 @@ export const CoachDirectoryPage: React.FC = () => {
 
                   {/* Body Specs */}
                   <div className="p-6 space-y-4">
+                    {prof.gallery && prof.gallery.length > 0 && (
+                      <div className="grid grid-cols-4 gap-1.5" aria-label={`${coach.name} gallery`}>
+                        {prof.gallery.map((image, index) => (
+                          <img key={image} src={image} alt={`${coach.name} gallery image ${index + 1}`} className="h-14 w-full rounded-lg object-cover" />
+                        ))}
+                      </div>
+                    )}
                     <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
                       {prof.bio}
                     </p>

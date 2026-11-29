@@ -12,7 +12,7 @@ CricketVault is a cricket-coaching platform built with React, Vite, and TypeScri
 
 CricketVault deploys as one application under one origin: `https://yourdomain.in` for the Vite client and `https://yourdomain.in/api/v1` for the API. Nginx serves `client/dist` and proxies `/api/` internally to the PM2-managed API at `127.0.0.1:4000`.
 
-Keep `VITE_API_URL=/api/v1` in the production frontend build; it is intentionally a relative, same-origin URL. Set `CLIENT_URL=https://yourdomain.in` in `server/.env` with no trailing slash.
+Keep `VITE_API_URL=/api/v1` in the production frontend build; it is intentionally a relative, same-origin URL. Set `CLIENT_URL=https://yourdomain.in` in `server/.env` with no trailing slash. If the former `.tech` address remains active, configure its web server to issue a permanent redirect to the `.in` address; do not add it to `CLIENT_URL` unless it still serves the application.
 
 1. Point the `yourdomain.in` and `www.yourdomain.in` A records to your VPS public IP.
 2. Run the one-time Ubuntu preparation script as root: `sudo bash deploy/setup-vps.sh yourdomain.in YOUR_DEPLOY_USER`.
@@ -156,6 +156,8 @@ The complete placeholder template is [server/.env.example](./server/.env.example
 | `RAZORPAY_ALLOW_TEST_MODE_IN_PRODUCTION` | Testing payments on a deployed test service | Set to `true` only for an isolated test deployment that uses Razorpay Test Mode credentials. Keep `false` for live production. |
 | `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook validation | Configure the same secret in the Razorpay webhook settings. |
 | `GOOGLE_CLIENT_ID` | Optional Google sign-in | Configure an OAuth Web client and authorized browser origins. Existing accounts only. |
+| `CLOUDINARY_URL` or `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Coach galleries, profile photos, e-book PDFs/covers/previews | Server-side only. The API streams files from memory to Cloudinary and stores returned secure URLs in MongoDB. |
+| `COMMUNITY_INVITE_URL` | Community invitation after phone verification | Optional HTTPS invite URL; it is returned only when a player successfully verifies a phone number. |
 | `DEMO_*_PASSWORD` | Local demo seed | Required by `npm run seed`; never use for production. |
 | `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | One-time admin creation | Used by `npm run create-admin -w server`; password must be 12–128 characters. |
 
