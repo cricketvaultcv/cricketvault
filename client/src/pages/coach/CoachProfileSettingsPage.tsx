@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { useApp } from '../../context/AppContext';
 import { notify } from '../../services/toast';
-import { User, Save, CheckCircle2, Award, ShieldCheck, DollarSign, ImagePlus, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { User, Save, CheckCircle2, Award, ShieldCheck, DollarSign, ImagePlus, X, ChevronLeft, ChevronRight, Camera } from 'lucide-react';
 
 export const CoachProfileSettingsPage: React.FC = () => {
-  const { currentUser, updateCoachProfile, uploadCoachGallery } = useApp();
+  const { currentUser, updateCoachProfile, uploadCoachProfilePicture, uploadCoachGallery } = useApp();
   const prof = currentUser?.coachProfile;
 
   const [specialization, setSpecialization] = useState(
@@ -63,6 +63,17 @@ export const CoachProfileSettingsPage: React.FC = () => {
       notify.error(error instanceof Error ? error.message : 'Unable to update coach gallery.');
     }
   };
+  const handleProfilePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const image = event.target.files?.[0];
+    if (!image) return;
+    try {
+      await uploadCoachProfilePicture(image);
+    } catch (error) {
+      notify.error(error instanceof Error ? error.message : 'Unable to upload coach profile photo.');
+    } finally {
+      event.target.value = '';
+    }
+  };
 
   return (
     <DashboardLayout role="coach">
@@ -83,17 +94,20 @@ export const CoachProfileSettingsPage: React.FC = () => {
 
         <form onSubmit={handleSave} className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
           <div className="flex items-center gap-4 pb-6 border-b border-slate-100">
-            <img
-              src={currentUser?.avatar}
-              alt={currentUser?.name}
-              className="w-16 h-16 rounded-2xl object-cover border-2 border-[#00BFA6]"
-            />
+            <div className="relative group shrink-0">
+              <img src={currentUser?.avatar} alt={currentUser?.name} className="w-16 h-16 rounded-2xl object-cover border-2 border-[#00BFA6]" />
+              <label title="Change coach profile photo" className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-2xl bg-slate-950/55 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                <Camera className="h-5 w-5" />
+                <input type="file" accept="image/*" className="sr-only" onChange={handleProfilePhotoChange} />
+              </label>
+            </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">{currentUser?.name}</h2>
               <p className="text-xs text-slate-500">{currentUser?.email}</p>
               <div className="text-[11px] text-[#00BFA6] font-semibold mt-0.5">
                 BCCI Level-2 Certified Coach
               </div>
+              <p className="mt-1 text-[10px] text-slate-400">Hover over your photo to update it.</p>
             </div>
           </div>
 

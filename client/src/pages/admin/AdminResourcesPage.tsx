@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { useApp } from '../../context/AppContext';
-import { BookOpen, Plus, Trash2, CheckCircle2, Star } from 'lucide-react';
+import { BookOpen, Plus, Trash2, FileUp, ImagePlus, Images, Link as LinkIcon } from 'lucide-react';
 import { CricketResource } from '../../types';
 import { notify } from '../../services/toast';
 
@@ -18,6 +18,8 @@ export const AdminResourcesPage: React.FC = () => {
   const [ebookFile, setEbookFile] = useState<File | undefined>();
   const [coverFile, setCoverFile] = useState<File | undefined>();
   const [previewFiles, setPreviewFiles] = useState<File[]>([]);
+  const inputClass = 'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-800 outline-none transition focus:border-[#00BFA6] focus:ring-2 focus:ring-[#00BFA6]/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400';
+  const fileBoxClass = 'block cursor-pointer rounded-xl border border-dashed border-slate-300 bg-white p-3 transition hover:border-[#00BFA6] hover:bg-emerald-50/30';
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,31 +137,32 @@ export const AdminResourcesPage: React.FC = () => {
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/60 backdrop-blur-xs" onClick={() => setShowAddModal(false)} />
-          <div className="relative w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl z-50 border border-slate-200">
-            <h3 className="text-base font-extrabold text-slate-900 mb-4">Publish New Cricket Resource</h3>
-            <form onSubmit={handleCreate} className="space-y-4 text-xs">
+          <div className="relative z-50 flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+            <div className="border-b border-slate-100 px-6 py-5">
+              <h3 className="text-lg font-extrabold text-slate-900">Publish New Cricket Resource</h3>
+              <p className="mt-1 text-xs text-slate-500">Upload a PDF or add an external e-book link. Cover and preview images are optional.</p>
+            </div>
+            <form onSubmit={handleCreate} className="space-y-5 overflow-y-auto px-6 py-5 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Resource Title</label>
+                <label className="mb-1.5 block font-bold text-slate-700">Resource Title</label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Masterclass on Playing Spin"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  className={inputClass}
                 />
               </div>
 
-              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <p className="font-bold text-slate-700">E-book file or external link</p>
-                <input type="file" accept="application/pdf" onChange={(event) => setEbookFile(event.target.files?.[0])} className="block w-full text-xs" />
+              <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+                <div className="flex items-center gap-2"><FileUp className="h-4 w-4 text-[#00BFA6]" /><p className="font-extrabold text-slate-800">E-book file or external link</p></div>
+                <p className="text-[11px] text-slate-500">Choose a PDF file or provide an external e-book URL. At least one is required.</p>
+                <label className={fileBoxClass}><span className="flex items-center gap-2 font-bold text-slate-700"><FileUp className="h-4 w-4 text-slate-500" />Upload PDF</span><span className="mt-1 block truncate text-[11px] text-slate-500">{ebookFile?.name || 'No file selected'}</span><input type="file" accept="application/pdf" className="sr-only" onChange={(event) => setEbookFile(event.target.files?.[0])} /></label>
                 <p className="text-center text-[10px] text-slate-400">or</p>
                 <input type="url" value={externalBookUrl} onChange={(event) => setExternalBookUrl(event.target.value)} placeholder="https://… external book link" className="w-full px-3 py-2 rounded-xl border border-slate-300" />
-                <label className="block font-bold text-slate-700">Cover image</label>
-                <input type="file" accept="image/*" onChange={(event) => setCoverFile(event.target.files?.[0])} className="block w-full text-xs" />
-                <label className="block font-bold text-slate-700">Preview page images (up to 4)</label>
-                <input type="file" accept="image/*" multiple onChange={(event) => setPreviewFiles(Array.from(event.target.files || []).slice(0, 4))} className="block w-full text-xs" />
-              </div>
+                <div className="grid gap-3 sm:grid-cols-2"><label className={fileBoxClass}><span className="flex items-center gap-2 font-bold text-slate-700"><ImagePlus className="h-4 w-4 text-slate-500" />Cover image</span><span className="mt-1 block truncate text-[11px] text-slate-500">{coverFile?.name || 'PNG, JPG, or WEBP'}</span><input type="file" accept="image/*" className="sr-only" onChange={(event) => setCoverFile(event.target.files?.[0])} /></label><label className={fileBoxClass}><span className="flex items-center gap-2 font-bold text-slate-700"><Images className="h-4 w-4 text-slate-500" />Preview pages</span><span className="mt-1 block text-[11px] text-slate-500">{previewFiles.length ? `${previewFiles.length} selected` : 'Up to 4 images'}</span><input type="file" accept="image/*" multiple className="sr-only" onChange={(event) => setPreviewFiles(Array.from(event.target.files || []).slice(0, 4))} /></label></div>
+              </section>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -167,7 +170,7 @@ export const AdminResourcesPage: React.FC = () => {
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    className={inputClass}
                   >
                     <option value="Batting">Batting</option>
                     <option value="Bowling">Bowling</option>
@@ -185,7 +188,7 @@ export const AdminResourcesPage: React.FC = () => {
                     disabled={isFree}
                     value={price}
                     onChange={(e) => setPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 disabled:opacity-50"
+                    className={inputClass}
                   />
                   <label className="inline-flex items-center gap-1.5 mt-1 cursor-pointer">
                     <input
@@ -205,7 +208,7 @@ export const AdminResourcesPage: React.FC = () => {
                   type="text"
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                  className={inputClass}
                 />
               </div>
 
@@ -217,11 +220,11 @@ export const AdminResourcesPage: React.FC = () => {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Summary of drills, techniques, and practice tips..."
-                  className="w-full p-2.5 rounded-xl border border-slate-300"
+                  className={`${inputClass} min-h-24 resize-y`}
                 />
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="sticky bottom-0 -mx-6 flex gap-2 border-t border-slate-100 bg-white px-6 pt-4">
                 <button
                   type="submit"
                   className="flex-1 py-2.5 rounded-xl bg-[#00BFA6] text-[#0F172A] font-bold"
