@@ -20,6 +20,7 @@ import {
   XCircle,
   Loader2,
   Lock,
+  Users,
 } from 'lucide-react';
 
 const formatPaise = (amount: number) =>
@@ -52,6 +53,8 @@ export const PricingPage: React.FC = () => {
   const [emailOtpBusy, setEmailOtpBusy] = useState(false);
   const [emailOtpError, setEmailOtpError] = useState('');
   const [emailVerifiedForPurchase, setEmailVerifiedForPurchase] = useState(false);
+  const [communityInviteUrl, setCommunityInviteUrl] = useState('');
+  const [showCommunityInvite, setShowCommunityInvite] = useState(false);
 
   const selectedPlan = plans.find((p) => p.id === selectedPlanId) || plans[0];
   const hasExistingSubscription = currentUser?.role === 'player' && Boolean(activeSubscription);
@@ -157,6 +160,10 @@ export const PricingPage: React.FC = () => {
       if (result.success && result.subscription) {
         setCheckoutOrderId(result.subscription.paymentDetails.orderId);
         setCheckoutStep('success');
+        if (result.communityInviteUrl) {
+          setCommunityInviteUrl(result.communityInviteUrl);
+          setShowCommunityInvite(true);
+        }
       } else {
         setCheckoutStep('failure');
         const message = result.message || 'Payment could not be completed.';
@@ -757,6 +764,28 @@ export const PricingPage: React.FC = () => {
       )}
 
       <Footer />
+
+      {showCommunityInvite && communityInviteUrl && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="community-invite-title" className="w-full max-w-md rounded-3xl bg-white p-6 text-slate-800 shadow-2xl">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+              <Users className="h-6 w-6" />
+            </div>
+            <h2 id="community-invite-title" className="mt-4 text-xl font-extrabold">Welcome to Monthly Mentorship</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Your payment is verified. Join the private community for live sessions, mentorship updates, and practice discussions.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <a href={communityInviteUrl} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-[#00BFA6] px-4 py-3 text-sm font-bold text-[#0F172A]">
+                Join community
+              </a>
+              <button type="button" onClick={() => setShowCommunityInvite(false)} className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">
+                Maybe later
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

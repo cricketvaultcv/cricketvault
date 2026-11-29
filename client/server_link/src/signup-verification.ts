@@ -1,7 +1,9 @@
 export type SignupVerificationMethod = "phone" | "email";
 
-export function getSignupVerificationMethod(
-  templateId = process.env.MSG91_TEMPLATE_ID,
-): SignupVerificationMethod {
-  return templateId?.trim() ? "phone" : "email";
+/**
+ * Email is the sole required account-verification channel. Phone numbers remain
+ * optional profile/contact data and never determine community eligibility.
+ */
+export function getSignupVerificationMethod(_templateId?: string): SignupVerificationMethod {
+  return "email";
 }

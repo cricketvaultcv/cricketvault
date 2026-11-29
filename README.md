@@ -62,7 +62,7 @@ Keep application secrets only in `server/.env` on the VPS. Do not put MongoDB, R
 
 ### Player
 
-1. **Create an account.** Player email/password signup uses an optional referral code. If `MSG91_TEMPLATE_ID` is configured, signup also requires an Indian mobile number and activates the account with an SMS OTP. If it is not configured, signup activates through an email OTP instead; a mobile number is optional. User/profile/OTP records are committed together only after code delivery succeeds, so signup errors roll back those writes. Google signup is disabled; Google sign-in is available only for existing accounts.
+1. **Create an account.** Player email/password signup uses an optional referral code and required email OTP verification. A mobile number is optional and is not used to activate an account or grant community access. User/profile/OTP records are committed together only after code delivery succeeds, so signup errors roll back those writes. Google signup is disabled; Google sign-in is available only for existing accounts.
 2. **Verify email before buying.** At checkout, the player requests and enters an email OTP. OTPs expire after 10 minutes and have limited attempts. Password reset is also available by email OTP.
 3. **Choose a plan.** Published plans and prices are managed by administrators. Players may enter a coupon at checkout; the API validates the coupon and calculates the final amount. Coupon details and the discounted price are recorded with the subscription.
 4. **Pay.** Razorpay handles production and test payments. The API verifies payment details and signatures before enabling coach selection. An unsuccessful payment cancels the pending subscription. A player may cancel an unpaid subscription and choose a different plan; cancellation is blocked when payment is captured or still processing.
@@ -70,6 +70,7 @@ Keep application secrets only in `server/.env` on the VPS. Do not put MongoDB, R
 6. **Share videos and use feedback.** Players submit supported YouTube or Google Drive links from their dashboard. Drive links must allow access to anyone with the link. Coaches review submissions and provide feedback and action-plan tasks; players can view their progress and coach feedback while their subscription is active.
 7. **Request a refund when eligible.** A player can request a refund for a verified, captured Razorpay transaction. The current policy deducts ₹80 for each submitted video, with the refund floored at zero. The server verifies the transaction with Razorpay before creating the refund. Admin account deletion does not issue a refund; an already-requested player refund continues to be reconciled.
 8. **Use referral rewards.** A player can share their referral code from Player Settings. A new player enters the code only during signup. After the referred player completes their first successful subscription payment, the referrer earns five review credits. Credits are applied to the review allowance on the referrer's next successfully paid plan; they are not cash or a price discount.
+9. **Join the mentorship community.** Only a player whose Razorpay payment is verified for the plan named by `COMMUNITY_MENTORSHIP_PLAN_NAME` (default: `Monthly Mentorship`) receives the community invitation dialog. Phone verification does not grant community access.
 
 ### Coach
 
