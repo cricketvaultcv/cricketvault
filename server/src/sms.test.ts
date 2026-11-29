@@ -8,11 +8,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("MSG91 phone verification", () => {
-  it("uses email signup verification without a template and SMS when one is configured", () => {
+describe("MSG91 optional SMS support", () => {
+  it("always uses email for required signup verification", () => {
     expect(getSignupVerificationMethod(undefined)).toBe("email");
     expect(getSignupVerificationMethod("  ")).toBe("email");
-    expect(getSignupVerificationMethod("signup-template")).toBe("phone");
+    expect(getSignupVerificationMethod("signup-template")).toBe("email");
   });
 
   it("normalizes Indian mobile numbers and rejects unsupported formats", () => {
