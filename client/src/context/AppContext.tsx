@@ -114,7 +114,11 @@ const mapUser = (raw: unknown): User => {
       approved: Boolean(coach.approved),
       available: Boolean(coach.available),
       capacity: number(coach.capacity),
-      gallery: list(coach.gallery).map((item) => text(object(item).secureUrl)).filter(Boolean),
+      // Accept the current Cloudinary document shape and galleries saved by older builds
+      // that stored URLs directly as strings.
+      gallery: list(coach.gallery)
+        .map((item) => text(item, text(object(item).secureUrl)))
+        .filter(Boolean),
     };
   }
   return user;

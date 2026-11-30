@@ -53,8 +53,12 @@ export const CoachProfileSettingsPage: React.FC = () => {
   };
   const saveGallery = async () => {
     try {
-      if (galleryFiles.length) await uploadCoachGallery(galleryFiles);
-      else await updateCoachProfile({ gallery: galleryUrls });
+      if (galleryFiles.length) {
+        await uploadCoachGallery(galleryFiles);
+        setGalleryFiles([]);
+      } else {
+        await updateCoachProfile({ gallery: galleryUrls });
+      }
     } catch {
       // API failures are shown once by the shared toast interceptor.
     }
