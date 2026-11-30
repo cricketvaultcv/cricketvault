@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { useApp } from '../../context/AppContext';
-import { notify } from '../../services/toast';
-import { User, Save, CheckCircle2, Award, ShieldCheck, DollarSign, ImagePlus, X, ChevronLeft, ChevronRight, Camera } from 'lucide-react';
+import { User, Save, Award, ShieldCheck, DollarSign, ImagePlus, X, ChevronLeft, ChevronRight, Camera } from 'lucide-react';
 
 export const CoachProfileSettingsPage: React.FC = () => {
   const { currentUser, updateCoachProfile, uploadCoachProfilePicture, uploadCoachGallery } = useApp();
@@ -16,7 +15,6 @@ export const CoachProfileSettingsPage: React.FC = () => {
   const [approach, setApproach] = useState(prof?.approach || '');
   const [bio, setBio] = useState(prof?.bio || '');
   const [isAvailable, setIsAvailable] = useState(prof?.isAvailable ?? true);
-  const [savedSuccess, setSavedSuccess] = useState(false);
   const [galleryUrls, setGalleryUrls] = useState<string[]>(prof?.gallery || []);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
 
@@ -42,10 +40,8 @@ export const CoachProfileSettingsPage: React.FC = () => {
       bio,
       isAvailable,
       });
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 2500);
-    } catch (error) {
-      notify.error(error instanceof Error ? error.message : 'Unable to save coach profile.');
+    } catch {
+      // API failures are shown once by the shared toast interceptor.
     }
   };
   const reorderGallery = (index: number, direction: -1 | 1) => {
@@ -59,8 +55,8 @@ export const CoachProfileSettingsPage: React.FC = () => {
     try {
       if (galleryFiles.length) await uploadCoachGallery(galleryFiles);
       else await updateCoachProfile({ gallery: galleryUrls });
-    } catch (error) {
-      notify.error(error instanceof Error ? error.message : 'Unable to update coach gallery.');
+    } catch {
+      // API failures are shown once by the shared toast interceptor.
     }
   };
   const handleProfilePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -68,8 +64,8 @@ export const CoachProfileSettingsPage: React.FC = () => {
     if (!image) return;
     try {
       await uploadCoachProfilePicture(image);
-    } catch (error) {
-      notify.error(error instanceof Error ? error.message : 'Unable to upload coach profile photo.');
+    } catch {
+      // API failures are shown once by the shared toast interceptor.
     } finally {
       event.target.value = '';
     }
@@ -84,13 +80,6 @@ export const CoachProfileSettingsPage: React.FC = () => {
             Configure your coaching specialties, review pricing, and acceptance availability.
           </p>
         </div>
-
-        {savedSuccess && (
-          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span>Profile and marketplace settings updated successfully!</span>
-          </div>
-        )}
 
         <form onSubmit={handleSave} className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
           <div className="flex items-center gap-4 pb-6 border-b border-slate-100">

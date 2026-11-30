@@ -2,14 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { useApp, type AdminUserDeletionPreview } from '../../context/AppContext';
-import { apiErrorMessage } from '../../services/api';
-import { Search, UserPlus, Copy, Trash2 } from 'lucide-react';
+import { Search, UserPlus, Copy, Trash2, Camera } from 'lucide-react';
 import { notify } from '../../services/toast';
 
 export const AdminUsersPage: React.FC = () => {
   const {
     users,
     updateAdminCoach,
+    uploadAdminCoachProfilePicture,
     createAdminCoach,
     getAdminUserDeletionPreview,
     deleteAdminUser,
@@ -21,7 +21,7 @@ export const AdminUsersPage: React.FC = () => {
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [savingCoachId, setSavingCoachId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState('');
+  const [uploadingCoachPhotoId, setUploadingCoachPhotoId] = useState<string | null>(null);
   const [coachName, setCoachName] = useState('');
   const [coachEmail, setCoachEmail] = useState('');
   const [coachPassword, setCoachPassword] = useState('');
@@ -56,15 +56,14 @@ export const AdminUsersPage: React.FC = () => {
 
   const handleApprovalChange = async (userId: string, profileId: string | undefined, approved: boolean) => {
     if (!profileId) {
-      setActionError('Coach profile is missing; approval could not be updated.');
+      notify.error('Coach profile is missing; approval could not be updated.');
       return;
     }
     setSavingCoachId(userId);
-    setActionError('');
     try {
       await updateAdminCoach(profileId, { approved });
-    } catch (error) {
-      setActionError(apiErrorMessage(error));
+    } catch {
+      // API failures are shown once by the shared toast interceptor.
     } finally {
       setSavingCoachId(null);
     }
@@ -74,13 +73,11 @@ export const AdminUsersPage: React.FC = () => {
     event.preventDefault();
     const specialties = coachSpecialties.split(',').map((item) => item.trim()).filter(Boolean);
     if (specialties.length === 0) {
-      setActionError('Enter at least one coaching specialty.');
       notify.error('Enter at least one coaching specialty.');
       return;
     }
 
     setCreatingCoach(true);
-    setActionError('');
     setCreatedCredentials(null);
     setCopiedCredentials(false);
     try {
@@ -103,10 +100,8 @@ export const AdminUsersPage: React.FC = () => {
       setCoachLocation('');
       setCoachBio('');
       setCoachCapacity('8');
-    } catch (error) {
-      const message = apiErrorMessage(error);
-      setActionError(message);
-      notify.error(message);
+    } catch {
+      // API failures are shown once by the shared toast interceptor.
     } finally {
       setCreatingCoach(false);
     }
@@ -120,22 +115,17 @@ export const AdminUsersPage: React.FC = () => {
       );
       setCopiedCredentials(true);
     } catch {
-      const message = 'Could not access the clipboard. Copy the credentials shown below manually.';
-      setActionError(message);
-      notify.error(message);
+      notify.error('Could not access the clipboard. Copy the credentials shown below manually.');
     }
   };
 
   const openDeletionPreview = async (userId: string) => {
     setLoadingDeletionUserId(userId);
-    setActionError('');
     setDeleteConfirmed(false);
     try {
       setDeletionPreview(await getAdminUserDeletionPreview(userId));
-    } catch (error) {
-      const message = apiErrorMessage(error);
-      setActionError(message);
-      notify.error(message);
+    } catch {
+      // API failures are shown once by the shared toast interceptor.
     } finally {
       setLoadingDeletionUserId(null);
     }
@@ -144,15 +134,12 @@ export const AdminUsersPage: React.FC = () => {
   const confirmUserDeletion = async () => {
     if (!deletionPreview?.canDelete || !deleteConfirmed) return;
     setDeletingUser(true);
-    setActionError('');
     try {
       await deleteAdminUser(deletionPreview.user.id);
       setDeletionPreview(null);
       setDeleteConfirmed(false);
-    } catch (error) {
-      const message = apiErrorMessage(error);
-      setActionError(message);
-      notify.error(message);
+    } catch {
+      // API failures are shown once by the shared toast interceptor.
       try {
         setDeletionPreview(await getAdminUserDeletionPreview(deletionPreview.user.id));
       } catch {
@@ -160,6 +147,26 @@ export const AdminUsersPage: React.FC = () => {
       }
     } finally {
       setDeletingUser(false);
+    }
+  };
+
+  const handleCoachPhotoChange = async (
+    profileId: string | undefined,
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const image = event.target.files?.[0];
+    event.target.value = '';
+    if (!image || !profileId) {
+      if (!profileId) notify.error('Coach profile is missing; photo could not be updated.');
+      return;
+    }
+    setUploadingCoachPhotoId(profileId);
+    try {
+      await uploadAdminCoachProfilePicture(profileId, image);
+    } catch {
+      // API failures are shown once by the shared toast interceptor.
+    } finally {
+      setUploadingCoachPhotoId(null);
     }
   };
 
@@ -321,12 +328,6 @@ export const AdminUsersPage: React.FC = () => {
           </div>
         </div>
 
-        {actionError && (
-          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            {actionError}
-          </div>
-        )}
-
         {/* Users Table */}
         <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
@@ -403,6 +404,22 @@ export const AdminUsersPage: React.FC = () => {
                     </td>
                     <td className="p-4 text-right">
                       <div className="inline-flex items-center gap-2">
+                        {u.role === 'coach' && (
+                          <label
+                            title="Update coach profile photo"
+                            className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Camera className="h-3.5 w-3.5" />
+                            {uploadingCoachPhotoId === u.coachProfile?.id ? 'Uploading…' : 'Photo'}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="sr-only"
+                              disabled={uploadingCoachPhotoId !== null}
+                              onChange={(event) => void handleCoachPhotoChange(u.coachProfile?.id, event)}
+                            />
+                          </label>
+                        )}
                         {u.role === 'coach' && (
                           <button
                             type="button"

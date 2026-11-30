@@ -65,6 +65,20 @@
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* Compact, centrally positioned application notifications. */
+.cricketvault-toast-container {
+  width: min(calc(100vw - 2rem), 28rem);
+}
+
+.cricketvault-toast-container .Toastify__toast {
+  min-height: 3.5rem;
+  margin-bottom: 0.75rem;
+  border-radius: 0.9rem;
+  box-shadow: 0 14px 32px rgb(15 23 42 / 18%);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 @media (max-width: 640px) {
   input,
   select,

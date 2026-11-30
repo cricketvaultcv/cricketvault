@@ -2167,6 +2167,30 @@ app.patch(
     res.json({ profile });
   }),
 );
+app.post(
+  "/api/v1/admin/coaches/:id/profile-picture",
+  ...roles("ADMIN"),
+  upload.single("image"),
+  asyncRoute(async (req: Authed, res) => {
+    if (!req.file)
+      throw Object.assign(new Error("Choose a coach profile image to upload"), { status: 400 });
+
+    const media = await uploadImage(req.file, "cricketvault/coach-profiles");
+    const profile = await Coach.findByIdAndUpdate(
+      req.params.id,
+      { $set: { photo: media.secureUrl, photoPublicId: media.publicId } },
+      { new: true, runValidators: true },
+    );
+    if (!profile) throw Object.assign(new Error("Coach profile not found"), { status: 404 });
+
+    await Audit.create({
+      actor: req.user!.id,
+      action: "COACH_PROFILE_PHOTO_UPDATED",
+      target: req.params.id,
+    });
+    res.json({ profile });
+  }),
+);
 app.get(
   "/api/v1/admin/overview",
   ...roles("ADMIN"),

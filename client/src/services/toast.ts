@@ -5,11 +5,11 @@ const notifyError = (message: string) => {
 };
 
 const notifySuccess = (message: string) => {
-  toast.success(message);
+  toast.success(message, { toastId: `success:${message}` });
 };
 
 export const notify = {
   error: notifyError,
   success: notifySuccess,
-  info: (message: string) => toast.info(message),
+  info: (message: string) => toast.info(message, { toastId: `info:${message}` }),
 };

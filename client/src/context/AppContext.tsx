@@ -328,6 +328,7 @@ interface AppContextType {
     profileId: string,
     update: { approved?: boolean; available?: boolean; capacity?: number },
   ) => Promise<void>;
+  uploadAdminCoachProfilePicture: (profileId: string, image: File) => Promise<void>;
   createAdminCoach: (coach: {
     name: string;
     email: string;
@@ -664,6 +665,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await runRefresh();
     notify.success('Coach settings updated.');
   };
+  const uploadAdminCoachProfilePicture: AppContextType['uploadAdminCoachProfilePicture'] = async (profileId, image) => {
+    const body = new FormData();
+    body.append('image', image);
+    await apiClient.post(`/admin/coaches/${profileId}/profile-picture`, body);
+    await runRefresh();
+    notify.success('Coach profile photo updated.');
+  };
   const createAdminCoach: AppContextType['createAdminCoach'] = async (coach) => {
     await apiClient.post('/admin/coaches', coach);
     await runRefresh();
@@ -954,7 +962,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       currentUser, authInitialized, users, plans, subscriptions, coachRequests, videos, resources,
       notifications, activities, activeSubscription, assignedCoach, purchasedResourceIds,
       login, loginWithGoogle, register, logout, setGuestMode: logout, refresh, updatePlayerProfile, uploadPlayerProfilePicture,
-      updateCoachProfile, uploadCoachProfilePicture, uploadCoachGallery, updateAdminCoach, createAdminCoach, getAdminUserDeletionPreview, deleteAdminUser, getPlayerRefundPreview, requestPlayerRefund, validateSubscriptionCoupon, cancelPendingSubscription, purchaseSubscription, requestCoach, respondToCoachRequest,
+      updateCoachProfile, uploadCoachProfilePicture, uploadCoachGallery, updateAdminCoach, uploadAdminCoachProfilePicture, createAdminCoach, getAdminUserDeletionPreview, deleteAdminUser, getPlayerRefundPreview, requestPlayerRefund, validateSubscriptionCoupon, cancelPendingSubscription, purchaseSubscription, requestCoach, respondToCoachRequest,
       reassignCoach, submitVideoLink, submitCoachReview, toggleActionPlanTask,
       purchaseResource, addResource, deleteResource, markNotificationAsRead,
       markAllNotificationsAsRead, resetDemoData: logout,

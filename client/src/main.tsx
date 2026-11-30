@@ -17,15 +17,17 @@ createRoot(rootElement).render(
     <BrowserRouter>
       <AppProvider>
         <ToastContainer
-          position="top-right"
-          autoClose={4000}
+          position="top-center"
+          autoClose={3500}
           newestOnTop
-          limit={4}
+          limit={3}
+          hideProgressBar
           closeOnClick
           pauseOnFocusLoss
           draggable
           pauseOnHover
           theme="colored"
+          className="cricketvault-toast-container"
         />
         <AppRoutes />
       </AppProvider>
