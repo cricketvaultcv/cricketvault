@@ -40,6 +40,7 @@ import {
   hashEmailVerificationToken,
   sendEmail,
   sendPlayerNotificationEmail,
+  sendPlayerWelcomeEmail,
 } from "./email.js";
 import {
   createRazorpayOrder,
@@ -764,12 +765,7 @@ app.post(
       throw Object.assign(new Error("This player account is unavailable"), {
         status: 403,
       });
-    await sendPlayerNotificationEmail(
-      user.id,
-      "Welcome to CricketVault",
-      "Your email is verified and your player account is ready. Explore coaching plans and start your cricket development journey.",
-      true,
-    );
+    await sendPlayerWelcomeEmail(user.id);
     res.json({ verified: true, email: user.email });
   }),
 );
@@ -973,12 +969,7 @@ app.post(
       { new: true },
     );
     if (updatedUser) {
-      await sendPlayerNotificationEmail(
-        updatedUser.id,
-        "Welcome to CricketVault",
-        "Your email is verified and your player account is ready. Explore coaching plans and start your cricket development journey.",
-        true,
-      );
+      await sendPlayerWelcomeEmail(updatedUser.id);
     }
     res.json({ verified: true, email: user.email });
   }),
@@ -1260,12 +1251,7 @@ app.post(
     if (user.status === "DISABLED")
       throw Object.assign(new Error("Account disabled"), { status: 403 });
     if (newlyCreatedPlayer) {
-      await sendPlayerNotificationEmail(
-        user.id,
-        "Welcome to CricketVault",
-        "Your player account is ready. Explore coaching plans and start your cricket development journey.",
-        true,
-      );
+      await sendPlayerWelcomeEmail(user.id);
     }
     const token = jwt.sign({
       id: user.id,

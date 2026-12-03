@@ -186,3 +186,60 @@ export async function sendPlayerNotificationEmail(
     }));
   }
 }
+
+/** Sends the onboarding message after a player account has been verified or created. */
+export async function sendPlayerWelcomeEmail(userId: string) {
+  try {
+    const user = await User.findById(userId).select("name email role");
+    if (!user || user.role !== "PLAYER") return;
+
+    const clientUrl = process.env.CLIENT_URL?.trim().replace(/\/$/, "") || "https://yourdomain.in";
+    const plansUrl = `${clientUrl}/pricing`;
+    const subject = "Welcome to Cricket Vault! 🏏 Let's Get Started with Your Cricket Journey";
+    const text = `Welcome to Cricket Vault! 🏏
+
+Your journey towards smarter cricket training starts here.
+
+With Cricket Vault, you can:
+
+- Get personalised batting or bowling video reviews.
+- Understand your strengths and improvement areas.
+- Receive individual feedback.
+- Access a weekly practice planner.
+
+Ready to take your game to the next level?
+
+Explore our plans and choose the review that suits you.
+
+Your game. Your analysis. Your improvement.
+
+— Team Cricket Vault`;
+    await sendEmail({
+      to: user.email,
+      subject,
+      text,
+      preheader: "Your smarter cricket training journey starts here.",
+      html: `<h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:#0f172a;">Welcome to Cricket Vault! 🏏</h1>
+<p style="margin:0 0 20px;">Your journey towards smarter cricket training starts here.</p>
+<p style="margin:0 0 10px;font-weight:700;color:#0f172a;">With Cricket Vault, you can:</p>
+<ul style="margin:0 0 22px;padding-left:20px;">
+  <li style="margin-bottom:8px;">Get personalised batting or bowling video reviews.</li>
+  <li style="margin-bottom:8px;">Understand your strengths and improvement areas.</li>
+  <li style="margin-bottom:8px;">Receive individual feedback.</li>
+  <li>Access a weekly practice planner.</li>
+</ul>
+<p style="margin:0 0 8px;font-weight:700;color:#0f172a;">Ready to take your game to the next level?</p>
+<p style="margin:0 0 22px;">Explore our plans and choose the review that suits you.</p>
+<p style="margin:0 0 24px;"><a href="${escapeHtml(plansUrl)}" style="display:inline-block;border-radius:8px;background:#00bfa6;padding:12px 18px;color:#0f172a;font-weight:700;text-decoration:none;">Explore plans</a></p>
+<p style="margin:0 0 4px;font-weight:700;color:#0f172a;">Your game. Your analysis. Your improvement.</p>
+<p style="margin:0;">— Team Cricket Vault</p>`,
+    });
+  } catch (error) {
+    console.error(JSON.stringify({
+      level: "error",
+      message: "Unable to deliver player welcome email",
+      userId,
+      error: error instanceof Error ? error.message : "Unknown email error",
+    }));
+  }
+}
