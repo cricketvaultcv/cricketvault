@@ -20,6 +20,7 @@ CricketVault is a full-stack cricket coaching platform for plans, video reviews,
 | Database | MongoDB |
 | Payments | Razorpay |
 | Email | Brevo |
+| Webinar messaging | Meta WhatsApp Business Cloud API |
 | Media | Cloudinary |
 | Hosting | Hostinger VPS, Nginx, PM2, Let's Encrypt |
 | Delivery | GitHub Actions |
@@ -32,6 +33,7 @@ CricketVault is a full-stack cricket coaching platform for plans, video reviews,
 - Cloudinary-backed coach/player photos, coach galleries, e-book PDFs, cover images, and previews.
 - Referral review credits and video-review allowance enforcement.
 - Community invite for verified `Monthly Mentorship` purchasers only.
+- Signed-in webinar catalog, admin webinar management, Razorpay registration, and scheduled email/WhatsApp notifications.
 - Brevo transactional emails and application monitoring alerts.
 
 ## Repository structure
@@ -67,6 +69,7 @@ Browser → HTTPS Nginx → React build (client/dist)
                                          ├─ MongoDB
                                          ├─ Razorpay
                                          ├─ Brevo
+                                         ├─ WhatsApp Business Cloud API
                                          └─ Cloudinary
 ```
 
@@ -137,6 +140,15 @@ CLIENT_URL=https://cricketvault.in
 BREVO_API_KEY=...
 EMAIL_FROM="CricketVault <no-reply@cricketvault.in>"
 EMAIL_LOGO_URL=https://cricketvault.in/cricketvault-logo.png
+
+# Meta WhatsApp Business Cloud API (required for webinar reminders).
+WHATSAPP_ACCESS_TOKEN=...
+WHATSAPP_PHONE_NUMBER_ID=...
+WHATSAPP_GRAPH_API_VERSION=<currently-supported-version>
+WHATSAPP_TEMPLATE_LANGUAGE=en
+WHATSAPP_TEMPLATE_WEBINAR_PURCHASE=webinar_purchase_confirmation
+WHATSAPP_TEMPLATE_WEBINAR_DAY_BEFORE=webinar_day_before
+WHATSAPP_TEMPLATE_WEBINAR_STARTING=webinar_starting
 
 # Use this value OR all three separate Cloudinary values.
 CLOUDINARY_URL=cloudinary://API_KEY:API_SECRET@CLOUD_NAME
@@ -242,6 +254,34 @@ Enable `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, a
 
 Cloudinary stores all uploaded media; uploads are not saved to VPS disk. Set `CLOUDINARY_URL`, or all three of `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in `server/.env`.
 
+### Meta WhatsApp Business
+
+The webinar notification worker sends approved WhatsApp template messages through Meta's WhatsApp Business Cloud API. Configure a WhatsApp Business sender and permanent system-user access token with permission to send messages, then set these server-only variables:
+
+```env
+WHATSAPP_ACCESS_TOKEN=...
+WHATSAPP_PHONE_NUMBER_ID=...
+WHATSAPP_GRAPH_API_VERSION=<currently-supported-version>
+WHATSAPP_TEMPLATE_LANGUAGE=en
+WHATSAPP_TEMPLATE_WEBINAR_PURCHASE=webinar_purchase_confirmation
+WHATSAPP_TEMPLATE_WEBINAR_DAY_BEFORE=webinar_day_before
+WHATSAPP_TEMPLATE_WEBINAR_STARTING=webinar_starting
+```
+
+Create and get Meta approval for three **Utility** templates whose body placeholders use these exact positional parameters:
+
+| Template | Body parameters (in order) |
+| --- | --- |
+| `webinar_purchase_confirmation` | Webinar title, date/time (IST), coach, focus area, description, payment ID (or “Free registration”), amount |
+| `webinar_day_before` | Webinar title, date/time (IST), coach, focus area, description |
+| `webinar_starting` | Webinar title, date/time (IST), coach, focus area, description, Zoom join link |
+
+Use the approved template names/language in the environment values if Meta requires different names. Do not include a Zoom URL in the purchase or one-day template. The attendee opts in to event WhatsApp messages during registration; the consent timestamp and number are stored with the registration.
+
+The worker runs within the single PM2 API process and checks MongoDB notification jobs every 30 seconds. Jobs are created only after verified payment (or immediate free registration). It sends the registration receipt by email and WhatsApp, then WhatsApp reminders one day and five minutes before the webinar. Failed channels retry with backoff; inspect API logs and the `WebinarNotification` records if delivery fails. Keep one API process unless you separately review the job worker for multi-instance deployment.
+
+Webinar dates use `Asia/Kolkata` and default to 60 minutes (admins can select 15–360 minutes). Signed-in users can browse/register; guests cannot access the catalog. The join URL is withheld until five minutes before start and becomes inaccessible when the webinar duration ends. A webinar with any registration cannot be deleted; unpublish it instead to preserve attendee/payment records.
+
 ### Google sign-in
 
 Add this authorized JavaScript origin:
@@ -258,6 +298,7 @@ https://cricketvault.in
 - Referral credits require player approval after the normal video allowance is exhausted.
 - Community access appears only after verified `Monthly Mentorship` payment.
 - E-books are available to admins, verified purchasers, and users accessing free resources.
+- Webinar access is granted only after server-side Razorpay payment verification; the Zoom link is shared only with registered attendees during the access window.
 
 ## Operations and troubleshooting
 

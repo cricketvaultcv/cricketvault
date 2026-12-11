@@ -73,6 +73,7 @@ export const Navbar: React.FC = () => {
     { label: 'Home', path: '/' },
     { label: 'Resources', path: '/resources' },
     { label: 'Coaches', path: '/coaches' },
+    ...(currentUser ? [{ label: 'Webinars', path: '/webinars' }] : []),
     { label: 'Pricing', path: '/pricing' },
   ];
 

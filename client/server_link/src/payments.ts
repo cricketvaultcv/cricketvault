@@ -1,7 +1,14 @@
 import crypto from "node:crypto";
-import { Payment, ResourcePurchase, Subscription, WebhookEvent } from "./models.js";
+import {
+  Payment,
+  ResourcePurchase,
+  Subscription,
+  WebinarRegistration,
+  WebhookEvent,
+} from "./models.js";
 import { safeSignatureEqual } from "./policies.js";
 import { sendPlayerNotificationEmail } from "./email.js";
+import { queueWebinarNotifications } from "./webinar-notifications.js";
 import {
   applyReferralReviews,
   awardReferralForFirstPurchase,
@@ -443,6 +450,60 @@ export async function reconcileResourcePayment(
   }
 }
 
+export async function reconcileWebinarPayment(
+  paymentId: string,
+  orderId: string,
+  signature: string,
+  amountPaise: number,
+) {
+  if (!verifyPaymentSignature(orderId, paymentId, signature)) {
+    throw Object.assign(new Error("Invalid payment signature"), { status: 400 });
+  }
+  const { keyId, keySecret } = razorpayCredentials();
+  const response = await fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
+    {
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`,
+      },
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!response.ok) {
+    throw Object.assign(new Error("Unable to confirm payment with Razorpay"), {
+      status: 502,
+    });
+  }
+  const providerPayment = (await response.json()) as {
+    id: string;
+    order_id: string;
+    amount: number;
+    currency: string;
+    status: string;
+  };
+  if (
+    providerPayment.id !== paymentId ||
+    providerPayment.order_id !== orderId ||
+    providerPayment.amount !== amountPaise ||
+    providerPayment.currency !== "INR"
+  ) {
+    throw Object.assign(new Error("Razorpay payment details do not match the order"), {
+      status: 400,
+    });
+  }
+  if (providerPayment.status !== "captured") {
+    throw Object.assign(new Error("Webinar payment has not been captured"), {
+      status: 409,
+    });
+  }
+  await applyCapturedPayment(
+    orderId,
+    paymentId,
+    providerPayment.amount,
+    providerPayment.currency,
+  );
+}
+
 export function verifyWebhookSignature(rawBody: Buffer, signature: string) {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
   if (!secret) {
@@ -507,6 +568,35 @@ async function applyCapturedPayment(
         throw Object.assign(new Error("Resource payment order is already reconciled"), {
           status: 409,
         });
+      const webinarRegistration = await WebinarRegistration.findOneAndUpdate(
+        {
+          orderId,
+          status: { $in: ["PENDING", "FAILED"] },
+          ...(amount === undefined ? {} : { amountPaise: amount }),
+          ...(currency === undefined ? {} : { currency }),
+        },
+        { $set: { status: "VERIFIED", paymentId, verifiedAt: new Date() } },
+        { new: true },
+      );
+      if (webinarRegistration) {
+        await queueWebinarNotifications(String(webinarRegistration._id));
+        return true;
+      }
+      const existingWebinarRegistration =
+        await WebinarRegistration.findOne({ orderId });
+      if (
+        existingWebinarRegistration?.status === "VERIFIED" &&
+        existingWebinarRegistration.paymentId === paymentId
+      ) {
+        await queueWebinarNotifications(
+          String(existingWebinarRegistration._id),
+        );
+        return false;
+      }
+      if (existingWebinarRegistration)
+        throw Object.assign(new Error("Webinar payment order is already reconciled"), {
+          status: 409,
+        });
       return false;
     }
     if (existing.state !== "VERIFIED" || existing.paymentId !== paymentId) {
@@ -555,6 +645,10 @@ async function applyFailedPayment(orderId: string, paymentId?: string) {
     }));
   if (!resolved) {
     await ResourcePurchase.updateOne(
+      { orderId, status: "PENDING" },
+      { $set: { status: "FAILED", ...(paymentId ? { paymentId } : {}) } },
+    );
+    await WebinarRegistration.updateOne(
       { orderId, status: "PENDING" },
       { $set: { status: "FAILED", ...(paymentId ? { paymentId } : {}) } },
     );

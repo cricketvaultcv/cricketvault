@@ -29,11 +29,15 @@ import {
   Audit,
   Resource,
   ResourcePurchase,
+  Webinar,
+  WebinarRegistration,
+  WebinarNotification,
   EmailVerification,
   EmailOtp,
   PhoneVerification,
 } from "./models.js";
 import {
+  assertEmailConfigured,
   createEmailOtp,
   createEmailVerificationToken,
   hashEmailOtp,
@@ -50,6 +54,7 @@ import {
   processRazorpayWebhook,
   reconcilePayment,
   reconcileResourcePayment,
+  reconcileWebinarPayment,
   reconcileRazorpayStatus,
   requestRazorpayRefund,
 } from "./payments.js";
@@ -75,6 +80,12 @@ import {
 } from "./referrals.js";
 import { reportOperationalIssue } from "./monitoring.js";
 import { uploadImage, uploadPdf } from "./cloudinary.js";
+import {
+  canAccessWebinarJoinLink,
+  getWebinarStatus,
+} from "./webinar-policies.js";
+import { syncWebinarNotificationSchedule } from "./webinar-notifications.js";
+import { assertWhatsAppWebinarTemplatesConfigured } from "./whatsapp.js";
 const secret = () => {
   if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required");
   return process.env.JWT_SECRET;
@@ -256,6 +267,14 @@ const refundableSubscriptionStatuses = ["ACTIVE", "AWAITING_COACH", "EXPIRED", "
 
 async function buildUserDeletionPreview(user: any) {
   const blockers: string[] = [];
+  const webinarRegistrations = await WebinarRegistration.countDocuments({
+    user: user._id,
+  });
+  if (webinarRegistrations) {
+    blockers.push(
+      `${webinarRegistrations} webinar registration${webinarRegistrations === 1 ? "" : "s"} must be retained for attendee notifications and payment history.`,
+    );
+  }
   if (user.role === "PLAYER") {
     const subscriptions = await Subscription.find({
       player: user._id,
@@ -871,7 +890,7 @@ app.post(
 );
 app.post(
   "/api/v1/subscriptions/email-verification/request",
-  ...roles("PLAYER"),
+  ...roles("PLAYER", "COACH", "ADMIN"),
   rateLimit({ windowMs: 15 * 60e3, max: 5 }),
   asyncRoute(async (req: Authed, res) => {
     const user = await User.findById(req.user!.id);
@@ -919,7 +938,7 @@ app.post(
 );
 app.post(
   "/api/v1/subscriptions/email-verification/verify",
-  ...roles("PLAYER"),
+  ...roles("PLAYER", "COACH", "ADMIN"),
   rateLimit({ windowMs: 15 * 60e3, max: 10 }),
   asyncRoute(async (req: Authed, res) => {
     const { otp } = z.object({ otp: z.string().regex(/^\d{6}$/) }).parse(req.body);
@@ -2453,6 +2472,372 @@ app.get(
       status: "VERIFIED",
     }).select("resource");
     res.json({ resourceIds: purchases.map((purchase) => String(purchase.resource)) });
+  }),
+);
+app.get(
+  "/api/v1/webinars",
+  ...roles("PLAYER", "COACH", "ADMIN"),
+  asyncRoute(async (req: Authed, res) => {
+    const now = new Date();
+    const registrations = await WebinarRegistration.find({
+      user: req.user!.id,
+      status: "VERIFIED",
+    }).select("webinar status paymentId amountPaise");
+    const webinars = await Webinar.find({
+      $or: [
+        { published: true },
+        {
+          _id: {
+            $in: registrations.map((registration) => registration.webinar),
+          },
+        },
+      ],
+    })
+      .select("-zoomLink")
+      .sort({ startsAt: 1 });
+    const registrationByWebinar = new Map(
+      registrations.map((registration) => [
+        String(registration.webinar),
+        registration,
+      ]),
+    );
+    res.json({
+      webinars: webinars.map((webinar) => {
+        const registration = registrationByWebinar.get(String(webinar._id));
+        const registered = registration?.status === "VERIFIED";
+        const canJoin =
+          registered &&
+          canAccessWebinarJoinLink(
+            webinar.startsAt,
+            webinar.durationMinutes,
+            now,
+          );
+        return {
+          id: String(webinar._id),
+          title: webinar.title,
+          startsAt: webinar.startsAt,
+          durationMinutes: webinar.durationMinutes,
+          pricePaise:
+            registration?.status === "PENDING"
+              ? registration.amountPaise
+              : webinar.pricePaise,
+          role: webinar.role,
+          coachName: webinar.coachName,
+          description: webinar.description,
+          coverImageUrl: webinar.coverImageUrl,
+          status: getWebinarStatus(
+            webinar.startsAt,
+            webinar.durationMinutes,
+            now,
+          ),
+          registrationStatus: registration?.status || null,
+          paymentId: registered ? registration?.paymentId || null : null,
+          joinLink: canJoin ? webinar.zoomLink : null,
+        };
+      }),
+    });
+  }),
+);
+app.post(
+  "/api/v1/webinars/:id/register",
+  rateLimit({ windowMs: 15 * 60e3, max: 5 }),
+  ...roles("PLAYER", "COACH", "ADMIN"),
+  asyncRoute(async (req: Authed, res) => {
+    const input = z
+      .object({
+        whatsappNumber: z.string().trim().min(10).max(20),
+        whatsappConsent: z.literal(true),
+      })
+      .parse(req.body);
+    const whatsappNumber = normalizeIndiaPhoneNumber(input.whatsappNumber);
+    const webinar = await Webinar.findOne({
+      _id: req.params.id,
+      published: true,
+    });
+    if (!webinar)
+      throw Object.assign(new Error("Webinar not found"), { status: 404 });
+    if (
+      getWebinarStatus(
+        webinar.startsAt,
+        webinar.durationMinutes,
+        new Date(),
+      ) === "EXPIRED"
+    )
+      throw Object.assign(new Error("This webinar has already expired"), {
+        status: 409,
+      });
+
+    const filter = { webinar: webinar._id, user: req.user!.id };
+    let registration = await WebinarRegistration.findOne(filter);
+    if (registration?.status === "VERIFIED")
+      return res.json({
+        registered: true,
+        webinarId: String(webinar._id),
+      });
+
+    const purchaser = await User.findById(req.user!.id).select(
+      "phoneVerified emailVerified signupVerificationMethod subscriptionEmailVerifiedAt",
+    );
+    if (!purchaser || !hasVerifiedPlayerSignup(purchaser))
+      throw Object.assign(new Error("Verify your signup email before registering for a webinar."), {
+        status: 403,
+      });
+    if (!purchaser.subscriptionEmailVerifiedAt)
+      throw Object.assign(
+        new Error("Verify your email with the code before registering for a webinar."),
+        { status: 403, code: "PURCHASE_EMAIL_NOT_VERIFIED" },
+      );
+
+    assertEmailConfigured();
+    assertWhatsAppWebinarTemplatesConfigured();
+    if (webinar.pricePaise === 0) {
+      if (!registration) registration = new WebinarRegistration(filter);
+      registration.whatsappNumber = whatsappNumber;
+      registration.whatsappConsentAt = new Date();
+      registration.amountPaise = 0;
+      registration.status = "VERIFIED";
+      registration.verifiedAt = new Date();
+      registration.orderId = undefined;
+      registration.paymentId = undefined;
+      await registration.save();
+      await syncWebinarNotificationSchedule(String(webinar._id));
+      return res.status(201).json({
+        registered: true,
+        webinarId: String(webinar._id),
+      });
+    }
+
+    if (!registration) {
+      registration = new WebinarRegistration({
+        ...filter,
+        whatsappNumber,
+        whatsappConsentAt: new Date(),
+        amountPaise: webinar.pricePaise,
+        status: "PENDING",
+      });
+    } else {
+      registration.whatsappNumber = whatsappNumber;
+      registration.whatsappConsentAt = new Date();
+      if (registration.status === "FAILED") {
+        registration.status = "PENDING";
+        registration.amountPaise = webinar.pricePaise;
+        registration.orderId = undefined;
+        registration.paymentId = undefined;
+      }
+    }
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET)
+      throw Object.assign(
+        new Error("Razorpay credentials are required for webinar registration"),
+        { status: 503 },
+      );
+    await registration.save();
+    if (!registration.orderId) {
+      const order = await createRazorpayOrder(
+        registration.amountPaise,
+        `webinar-${registration.id}`,
+        registration.id,
+      );
+      registration.orderId = order.id;
+    }
+    await registration.save();
+    res.status(201).json({
+      registered: false,
+      registrationId: registration.id,
+      checkout: {
+        enabled: true,
+        keyId: process.env.RAZORPAY_KEY_ID,
+        orderId: registration.orderId,
+        amount: registration.amountPaise,
+        currency: registration.currency,
+      },
+    });
+  }),
+);
+app.post(
+  "/api/v1/webinars/:id/register/verify",
+  rateLimit({ windowMs: 15 * 60e3, max: 10 }),
+  ...roles("PLAYER", "COACH", "ADMIN"),
+  asyncRoute(async (req: Authed, res) => {
+    const input = z
+      .object({
+        registrationId: z.string().regex(/^[a-f\d]{24}$/i),
+        razorpay_payment_id: z.string().min(1),
+        razorpay_order_id: z.string().min(1),
+        razorpay_signature: z.string().min(1),
+      })
+      .parse(req.body);
+    const registration = await WebinarRegistration.findOne({
+      _id: input.registrationId,
+      webinar: req.params.id,
+      user: req.user!.id,
+      status: { $in: ["PENDING", "VERIFIED"] },
+    });
+    if (!registration || !registration.orderId)
+      throw Object.assign(new Error("Pending webinar registration not found"), {
+        status: 404,
+      });
+    if (registration.orderId !== input.razorpay_order_id)
+      throw Object.assign(new Error("Payment order does not match"), {
+        status: 400,
+      });
+    if (registration.status === "VERIFIED") {
+      if (registration.paymentId !== input.razorpay_payment_id)
+        throw Object.assign(new Error("Registration has a different verified payment"), {
+          status: 409,
+        });
+      return res.json({
+        registered: true,
+        webinarId: req.params.id,
+      });
+    }
+    await reconcileWebinarPayment(
+      input.razorpay_payment_id,
+      input.razorpay_order_id,
+      input.razorpay_signature,
+      registration.amountPaise,
+    );
+    res.json({ registered: true, webinarId: req.params.id });
+  }),
+);
+app.get(
+  "/api/v1/admin/webinars",
+  ...roles("ADMIN"),
+  asyncRoute(async (_req, res) => {
+    const webinars = await Webinar.find().sort({ startsAt: -1 });
+    const registrationCounts = await WebinarRegistration.aggregate([
+      { $match: { webinar: { $in: webinars.map((webinar) => webinar._id) } } },
+      {
+        $group: {
+          _id: "$webinar",
+          total: { $sum: 1 },
+          verified: {
+            $sum: { $cond: [{ $eq: ["$status", "VERIFIED"] }, 1, 0] },
+          },
+        },
+      },
+    ]);
+    const counts = new Map(
+      registrationCounts.map((entry) => [
+        String(entry._id),
+        { total: entry.total, verified: entry.verified },
+      ]),
+    );
+    res.json({
+      webinars: webinars.map((webinar) => ({
+        ...webinar.toObject(),
+        registrationCounts: counts.get(String(webinar._id)) || {
+          total: 0,
+          verified: 0,
+        },
+      })),
+    });
+  }),
+);
+app.post(
+  "/api/v1/admin/webinars/assets",
+  ...roles("ADMIN"),
+  upload.single("cover"),
+  asyncRoute(async (req, res) => {
+    const cover = req.file;
+    if (!cover)
+      throw Object.assign(new Error("Choose a webinar cover image"), {
+        status: 400,
+      });
+    res.status(201).json({
+      cover: await uploadImage(cover, "cricketvault/webinars"),
+    });
+  }),
+);
+const webinarRoleSchema = z.enum([
+  "BATTING",
+  "BOWLING",
+  "FIELDING",
+  "WICKETKEEPING",
+  "FITNESS",
+  "GENERAL",
+]);
+const webinarInputSchema = z.object({
+  title: z.string().trim().min(3).max(120),
+  startsAt: z.string().datetime({ offset: true }),
+  durationMinutes: z.number().int().min(15).max(360).default(60),
+  pricePaise: z.number().int().safe().min(0),
+  role: webinarRoleSchema,
+  coachName: z.string().trim().min(2).max(100),
+  description: z.string().trim().min(10).max(1200),
+  zoomLink: z.string().url().refine((value) => new URL(value).protocol === "https:"),
+  coverImageUrl: z.string().url().refine((value) => new URL(value).protocol === "https:"),
+  coverImagePublicId: z.string().trim().min(1).max(200),
+  published: z.boolean().default(true),
+});
+app.post(
+  "/api/v1/admin/webinars",
+  ...roles("ADMIN"),
+  asyncRoute(async (req: Authed, res) => {
+    const data = webinarInputSchema.parse(req.body);
+    const webinar = await Webinar.create(data);
+    await Audit.create({
+      actor: req.user!.id,
+      action: "WEBINAR_CREATED",
+      target: String(webinar._id),
+    });
+    res.status(201).json({ webinar });
+  }),
+);
+app.patch(
+  "/api/v1/admin/webinars/:id",
+  ...roles("ADMIN"),
+  asyncRoute(async (req: Authed, res) => {
+    const data = webinarInputSchema.partial().parse(req.body);
+    const existing = await Webinar.findById(req.params.id);
+    if (!existing)
+      throw Object.assign(new Error("Webinar not found"), { status: 404 });
+    const scheduleChanged =
+      (data.startsAt !== undefined &&
+        new Date(data.startsAt).getTime() !== existing.startsAt.getTime()) ||
+      (data.durationMinutes !== undefined &&
+        data.durationMinutes !== existing.durationMinutes);
+    const webinar = await Webinar.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          ...data,
+          ...(scheduleChanged
+            ? { scheduleVersion: existing.scheduleVersion + 1 }
+            : {}),
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (scheduleChanged || data.published !== undefined)
+      await syncWebinarNotificationSchedule(String(req.params.id));
+    await Audit.create({
+      actor: req.user!.id,
+      action: "WEBINAR_UPDATED",
+      target: String(webinar?._id || req.params.id),
+    });
+    res.json({ webinar });
+  }),
+);
+app.delete(
+  "/api/v1/admin/webinars/:id",
+  ...roles("ADMIN"),
+  asyncRoute(async (req: Authed, res) => {
+    const webinar = await Webinar.findById(req.params.id);
+    if (!webinar)
+      throw Object.assign(new Error("Webinar not found"), { status: 404 });
+    if (await WebinarRegistration.exists({ webinar: webinar._id }))
+      throw Object.assign(
+        new Error("A webinar with registrations cannot be deleted. Unpublish it instead."),
+        { status: 409 },
+      );
+    await WebinarNotification.deleteMany({ webinar: webinar._id });
+    await webinar.deleteOne();
+    await Audit.create({
+      actor: req.user!.id,
+      action: "WEBINAR_DELETED",
+      target: String(webinar._id),
+    });
+    res.status(204).end();
   }),
 );
 app.get(

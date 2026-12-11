@@ -25,6 +25,7 @@ import {
   ClipboardList,
   Compass,
   ChevronRight,
+  CalendarDays,
 } from 'lucide-react';
 
 interface DashboardLayoutProps {
@@ -55,6 +56,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
     { label: 'Find Coaches', path: '/player/coaches', icon: Compass },
     { label: 'Subscription Plans', path: '/player/subscription', icon: CreditCard },
     { label: 'Resources', path: '/resources', icon: BookOpen },
+    { label: 'Webinars', path: '/webinars', icon: CalendarDays },
     { label: 'Settings', path: '/player/settings', icon: Settings },
   ];
 
@@ -64,6 +66,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
     { label: 'Assigned Players', path: '/coach/players', icon: Users },
     { label: 'Review Workspace', path: '/coach/videos', icon: Film },
     { label: 'Profile & Settings', path: '/coach/settings', icon: Settings },
+    { label: 'Webinars', path: '/webinars', icon: CalendarDays },
   ];
 
   const adminNav = [
@@ -75,6 +78,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, role
     { label: 'Coach Assignments', path: '/admin/assignments', icon: ClipboardList },
     { label: 'Player Videos', path: '/admin/videos', icon: Film },
     { label: 'Resources Manager', path: '/admin/resources', icon: BookOpen },
+    { label: 'Webinars', path: '/admin/webinars', icon: CalendarDays },
     { label: 'Activity Log', path: '/admin/activity', icon: TrendingUp },
   ];
 

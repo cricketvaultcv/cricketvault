@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
 import { reportOperationalIssue, startApplicationMonitoring } from "./monitoring.js";
+import { startWebinarNotificationWorker } from "./webinar-notifications.js";
 dotenv.config({
   path: resolve(dirname(fileURLToPath(import.meta.url)), "../.env"),
 });
@@ -31,6 +32,7 @@ mongoose
   .connect(uri)
   .then(() => {
     startApplicationMonitoring();
+    startWebinarNotificationWorker();
     app.listen(port, () =>
       console.log(`CricketVault API listening on :${port}`),
     );

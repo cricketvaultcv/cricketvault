@@ -62,6 +62,21 @@ function parseEmailSender(from: string) {
   return name ? { email, name } : { email };
 }
 
+export function assertEmailConfigured() {
+  const apiKey = process.env.BREVO_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
+  const sender = from ? parseEmailSender(from) : null;
+  if (!apiKey || !sender) {
+    throw Object.assign(
+      new Error(
+        "Email delivery is not configured correctly (BREVO_API_KEY and a valid EMAIL_FROM sender are required)",
+      ),
+      { status: 503 },
+    );
+  }
+  return { apiKey, sender };
+}
+
 /**
  * Keeps all transactional messages visually consistent. Callers provide only
  * the message body; this function adds the CricketVault brand, logo and a
@@ -95,17 +110,7 @@ function brandedEmailHtml(content: string, preheader?: string) {
 }
 
 export async function sendEmail(message: EmailMessage) {
-  const apiKey = process.env.BREVO_API_KEY?.trim();
-  const from = process.env.EMAIL_FROM?.trim();
-  const sender = from ? parseEmailSender(from) : null;
-  if (!apiKey || !sender) {
-    throw Object.assign(
-      new Error(
-        "Email delivery is not configured correctly (BREVO_API_KEY and a valid EMAIL_FROM sender are required)",
-      ),
-      { status: 503 },
-    );
-  }
+  const { apiKey, sender } = assertEmailConfigured();
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);

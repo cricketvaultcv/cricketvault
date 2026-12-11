@@ -358,6 +358,7 @@ interface AppContextType {
   submitCoachReview: (videoId: string, reviewData: { technicalObservations: string; strengths: string[]; areasToImprove: string[]; drills: RecommendedDrill[]; tasks: ActionPlanTask[] }) => Promise<{ success: boolean; message?: string }>;
   toggleActionPlanTask: (videoId: string, taskId: string) => Promise<void>;
   purchaseResource: (resourceId: string) => Promise<void>;
+  registerWebinar: (webinarId: string, whatsappNumber: string) => Promise<void>;
   addResource: (resource: Omit<CricketResource, 'id'> & { ebookFile?: File; coverFile?: File; previewFiles?: File[]; externalBookUrl?: string }) => Promise<void>;
   deleteResource: (id: string) => Promise<void>;
   markNotificationAsRead: (id: string) => Promise<void>;
@@ -918,6 +919,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await runRefresh();
     notify.success('Resource purchased and added to your library.');
   };
+  const registerWebinar: AppContextType['registerWebinar'] = async (
+    webinarId,
+    whatsappNumber,
+  ) => {
+    const response = await apiClient.post(`/webinars/${webinarId}/register`, {
+      whatsappNumber,
+      whatsappConsent: true,
+    });
+    if (response.data.registered) {
+      await runRefresh();
+      notify.success('Webinar registration confirmed.');
+      return;
+    }
+    const checkout = object(response.data.checkout);
+    if (!checkout.enabled)
+      throw new Error('Webinar payment checkout is unavailable.');
+    const sdk = await loadRazorpay();
+    await new Promise<void>((resolve, reject) => {
+      const instance = new sdk({
+        key: text(checkout.keyId),
+        order_id: text(checkout.orderId),
+        amount: number(checkout.amount),
+        currency: text(checkout.currency, 'INR'),
+        name: 'CricketVault',
+        description: 'Webinar registration',
+        handler: async (result) => {
+          try {
+            await apiClient.post(`/webinars/${webinarId}/register/verify`, {
+              registrationId: text(response.data.registrationId),
+              ...result,
+            });
+            resolve();
+          } catch (error) {
+            reject(error);
+          }
+        },
+        modal: { ondismiss: () => reject(new Error('Payment was cancelled.')) },
+      });
+      instance.open();
+    });
+    await runRefresh();
+    notify.success('Webinar registration confirmed. Check your email and WhatsApp for details.');
+  };
   const addResource: AppContextType['addResource'] = async (resource) => {
     const uploadBody = new FormData();
     if (resource.ebookFile) uploadBody.append('ebook', resource.ebookFile);
@@ -968,7 +1012,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       login, loginWithGoogle, register, logout, setGuestMode: logout, refresh, updatePlayerProfile, uploadPlayerProfilePicture,
       updateCoachProfile, uploadCoachProfilePicture, uploadCoachGallery, updateAdminCoach, uploadAdminCoachProfilePicture, createAdminCoach, getAdminUserDeletionPreview, deleteAdminUser, getPlayerRefundPreview, requestPlayerRefund, validateSubscriptionCoupon, cancelPendingSubscription, purchaseSubscription, requestCoach, respondToCoachRequest,
       reassignCoach, submitVideoLink, submitCoachReview, toggleActionPlanTask,
-      purchaseResource, addResource, deleteResource, markNotificationAsRead,
+      purchaseResource, registerWebinar, addResource, deleteResource, markNotificationAsRead,
       markAllNotificationsAsRead, resetDemoData: logout,
     }}>
       {children}

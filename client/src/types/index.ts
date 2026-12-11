@@ -179,6 +179,30 @@ export interface CricketResource {
   whatInside: string[];
 }
 
+export type WebinarRole =
+  | 'BATTING'
+  | 'BOWLING'
+  | 'FIELDING'
+  | 'WICKETKEEPING'
+  | 'FITNESS'
+  | 'GENERAL';
+
+export interface WebinarEvent {
+  id: string;
+  title: string;
+  startsAt: string;
+  durationMinutes: number;
+  pricePaise: number;
+  role: WebinarRole;
+  coachName: string;
+  description: string;
+  coverImageUrl: string;
+  status: 'ACTIVE' | 'EXPIRED';
+  registrationStatus: 'PENDING' | 'VERIFIED' | 'FAILED' | null;
+  paymentId: string | null;
+  joinLink: string | null;
+}
+
 export interface PlatformNotification {
   id: string;
   userId: string;

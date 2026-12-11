@@ -44,6 +44,8 @@ import { AdminResourcesPage } from '../pages/admin/AdminResourcesPage';
 import { AdminActivityPage } from '../pages/admin/AdminActivityPage';
 import { AdminVideosPage } from '../pages/admin/AdminVideosPage';
 import { AdminPlansPage } from '../pages/admin/AdminPlansPage';
+import { AdminWebinarsPage } from '../pages/admin/AdminWebinarsPage';
+import { WebinarsPage } from '../pages/public/WebinarsPage';
 
 const NonAdminPortalOnly: React.FC = () => {
   const { currentUser, authInitialized } = useApp();
@@ -135,6 +137,10 @@ export const AppRoutes: React.FC = () => {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 
+      <Route element={<SignedInResourcesOnly />}>
+        <Route path="/webinars" element={<WebinarsPage />} />
+      </Route>
+
       <Route element={<AdminPortalOnly />}>
         <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
@@ -145,6 +151,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/admin/assignments" element={<AdminAssignmentsPage />} />
         <Route path="/admin/videos" element={<AdminVideosPage />} />
         <Route path="/admin/resources" element={<AdminResourcesPage />} />
+        <Route path="/admin/webinars" element={<AdminWebinarsPage />} />
         <Route path="/admin/activity" element={<AdminActivityPage />} />
       </Route>
 

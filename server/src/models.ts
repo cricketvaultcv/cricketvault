@@ -443,6 +443,88 @@ const resourcePurchaseSchema = new Schema(
   opts,
 );
 resourcePurchaseSchema.index({ user: 1, resource: 1 }, { unique: true });
+
+const webinarSchema = new Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 120 },
+    startsAt: { type: Date, required: true, index: true },
+    durationMinutes: { type: Number, required: true, min: 15, max: 360, default: 60 },
+    pricePaise: { type: Number, required: true, min: 0 },
+    role: {
+      type: String,
+      enum: ["BATTING", "BOWLING", "FIELDING", "WICKETKEEPING", "FITNESS", "GENERAL"],
+      required: true,
+    },
+    coachName: { type: String, required: true, trim: true, maxlength: 100 },
+    description: { type: String, required: true, trim: true, maxlength: 1200 },
+    zoomLink: { type: String, required: true },
+    coverImageUrl: { type: String, required: true },
+    coverImagePublicId: { type: String, required: true },
+    published: { type: Boolean, default: true },
+    scheduleVersion: { type: Number, default: 0, min: 0 },
+  },
+  opts,
+);
+webinarSchema.index({ published: 1, startsAt: 1 });
+
+const webinarRegistrationSchema = new Schema(
+  {
+    webinar: { type: Schema.Types.ObjectId, ref: "Webinar", required: true },
+    user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    whatsappNumber: { type: String, required: true },
+    whatsappConsentAt: { type: Date, required: true },
+    amountPaise: { type: Number, required: true, min: 0 },
+    currency: { type: String, default: "INR" },
+    orderId: { type: String, unique: true, sparse: true },
+    paymentId: { type: String, unique: true, sparse: true },
+    status: {
+      type: String,
+      enum: ["PENDING", "VERIFIED", "FAILED"],
+      default: "PENDING",
+    },
+    verifiedAt: Date,
+  },
+  opts,
+);
+webinarRegistrationSchema.index({ webinar: 1, user: 1 }, { unique: true });
+webinarRegistrationSchema.index({ user: 1, status: 1 });
+
+const webinarNotificationSchema = new Schema(
+  {
+    registration: {
+      type: Schema.Types.ObjectId,
+      ref: "WebinarRegistration",
+      required: true,
+    },
+    webinar: { type: Schema.Types.ObjectId, ref: "Webinar", required: true },
+    type: {
+      type: String,
+      enum: ["PURCHASE_CONFIRMED", "ONE_DAY_BEFORE", "FIVE_MINUTES_BEFORE"],
+      required: true,
+    },
+    scheduleVersion: { type: Number, required: true, default: 0 },
+    scheduledAt: { type: Date, required: true, index: true },
+    status: {
+      type: String,
+      enum: ["PENDING", "PROCESSING", "FAILED", "SENT", "CANCELLED"],
+      default: "PENDING",
+      index: true,
+    },
+    emailSentAt: Date,
+    whatsappSentAt: Date,
+    attempts: { type: Number, default: 0, min: 0 },
+    nextAttemptAt: Date,
+    processingAt: Date,
+    lastError: String,
+  },
+  opts,
+);
+webinarNotificationSchema.index(
+  { registration: 1, type: 1, scheduleVersion: 1 },
+  { unique: true },
+);
+webinarNotificationSchema.index({ status: 1, scheduledAt: 1, nextAttemptAt: 1 });
+
 export const User = mongoose.models.User || mongoose.model("User", userSchema);
 export const Player = mongoose.models.PlayerProfile || mongoose.model("PlayerProfile", playerSchema);
 export const Coach = mongoose.models.CoachProfile || mongoose.model("CoachProfile", coachSchema);
@@ -468,3 +550,10 @@ export const Resource = mongoose.models.Resource || mongoose.model("Resource", r
 export const ResourcePurchase =
   mongoose.models.ResourcePurchase ||
   mongoose.model("ResourcePurchase", resourcePurchaseSchema);
+export const Webinar = mongoose.models.Webinar || mongoose.model("Webinar", webinarSchema);
+export const WebinarRegistration =
+  mongoose.models.WebinarRegistration ||
+  mongoose.model("WebinarRegistration", webinarRegistrationSchema);
+export const WebinarNotification =
+  mongoose.models.WebinarNotification ||
+  mongoose.model("WebinarNotification", webinarNotificationSchema);
