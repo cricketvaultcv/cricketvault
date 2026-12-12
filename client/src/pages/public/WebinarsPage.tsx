@@ -27,8 +27,6 @@ export const WebinarsPage: React.FC = () => {
   const { currentUser, registerWebinar } = useApp();
   const [webinars, setWebinars] = useState<WebinarEvent[]>([]);
   const [selected, setSelected] = useState<WebinarEvent | null>(null);
-  const [whatsappNumber, setWhatsappNumber] = useState(currentUser?.phone || '');
-  const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [emailVerifiedForPurchase, setEmailVerifiedForPurchase] = useState(
@@ -58,8 +56,6 @@ export const WebinarsPage: React.FC = () => {
 
   const openRegistration = (webinar: WebinarEvent) => {
     setSelected(webinar);
-    setWhatsappNumber(currentUser?.phone || '');
-    setWhatsappConsent(false);
     setEmailVerifiedForPurchase(Boolean(currentUser?.subscriptionEmailVerified));
     setEmailOtp('');
     setEmailOtpSent(false);
@@ -98,14 +94,14 @@ export const WebinarsPage: React.FC = () => {
 
   const handleRegister = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selected || !whatsappConsent || !whatsappNumber.trim()) return;
+    if (!selected) return;
     if (!emailVerifiedForPurchase) {
       setEmailOtpError('Verify your email before continuing to registration.');
       return;
     }
     setSubmitting(true);
     try {
-      await registerWebinar(selected.id, whatsappNumber.trim());
+      await registerWebinar(selected.id);
       await loadWebinars();
       setSelected(null);
     } catch (error) {
@@ -260,26 +256,12 @@ export const WebinarsPage: React.FC = () => {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <label className="block space-y-1.5 text-xs font-bold text-slate-700">
-              WhatsApp number
-              <input
-                type="tel"
-                required
-                value={whatsappNumber}
-                onChange={(event) => setWhatsappNumber(event.target.value)}
-                placeholder="+91 98765 43210"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm font-medium outline-none focus:border-[#00BFA6] focus:ring-2 focus:ring-[#00BFA6]/15"
-              />
-              <span className="block font-normal text-slate-500">
-                Use an Indian mobile number. We’ll send your confirmation and event reminders here.
-              </span>
-            </label>
             {!emailVerifiedForPurchase && (
               <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
                 <div>
                   <p className="text-xs font-extrabold text-amber-900">Verify your email to continue</p>
                   <p className="mt-1 text-[11px] leading-5 text-amber-800">
-                    We’ll send a one-time code to {currentUser?.email}. This is required before webinar checkout.
+                    We’ll send a one-time code to {currentUser?.email}. This is required before webinar registration.
                   </p>
                 </div>
                 {!emailOtpSent ? (
@@ -316,22 +298,13 @@ export const WebinarsPage: React.FC = () => {
                 {emailOtpError && <p className="text-xs text-rose-700">{emailOtpError}</p>}
               </section>
             )}
-            <label className="flex items-start gap-2.5 text-xs leading-5 text-slate-600">
-              <input
-                type="checkbox"
-                required
-                checked={whatsappConsent}
-                onChange={(event) => setWhatsappConsent(event.target.checked)}
-                className="mt-1 accent-[#00BFA6]"
-              />
-              <span>
-                I agree to receive webinar registration and reminder messages from CricketVault on WhatsApp.
-              </span>
-            </label>
+            <p className="text-xs text-slate-500">
+              Registration confirmation and reminder emails will be sent to your registered email address ({currentUser?.email}).
+            </p>
             <div className="flex gap-3">
               <button
                 type="submit"
-                disabled={submitting || !whatsappConsent || !emailVerifiedForPurchase}
+                disabled={submitting || !emailVerifiedForPurchase}
                 className="flex-1 rounded-xl bg-[#00BFA6] px-4 py-3 text-sm font-extrabold text-[#0F172A] disabled:cursor-wait disabled:opacity-60"
               >
                 {submitting

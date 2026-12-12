@@ -921,12 +921,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const registerWebinar: AppContextType['registerWebinar'] = async (
     webinarId,
-    whatsappNumber,
   ) => {
-    const response = await apiClient.post(`/webinars/${webinarId}/register`, {
-      whatsappNumber,
-      whatsappConsent: true,
-    });
+    const response = await apiClient.post(`/webinars/${webinarId}/register`);
     if (response.data.registered) {
       await runRefresh();
       notify.success('Webinar registration confirmed.');
@@ -960,7 +956,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       instance.open();
     });
     await runRefresh();
-    notify.success('Webinar registration confirmed. Check your email and WhatsApp for details.');
+    notify.success('Webinar registration confirmed. Check your email for confirmation and event details.');
   };
   const addResource: AppContextType['addResource'] = async (resource) => {
     const uploadBody = new FormData();

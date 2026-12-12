@@ -471,8 +471,6 @@ const webinarRegistrationSchema = new Schema(
   {
     webinar: { type: Schema.Types.ObjectId, ref: "Webinar", required: true },
     user: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    whatsappNumber: { type: String, required: true },
-    whatsappConsentAt: { type: Date, required: true },
     amountPaise: { type: Number, required: true, min: 0 },
     currency: { type: String, default: "INR" },
     orderId: { type: String, unique: true, sparse: true },
@@ -511,7 +509,6 @@ const webinarNotificationSchema = new Schema(
       index: true,
     },
     emailSentAt: Date,
-    whatsappSentAt: Date,
     attempts: { type: Number, default: 0, min: 0 },
     nextAttemptAt: Date,
     processingAt: Date,

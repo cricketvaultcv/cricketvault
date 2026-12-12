@@ -1,18 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Webinar, WebinarNotification, WebinarRegistration } from "./models.js";
 import {
-  getWebinarTemplate,
+  buildEmailContent,
   queueWebinarNotifications,
 } from "./webinar-notifications.js";
 
 afterEach(() => {
-  delete process.env.WHATSAPP_TEMPLATE_WEBINAR_PURCHASE;
-  delete process.env.WHATSAPP_TEMPLATE_WEBINAR_DAY_BEFORE;
-  delete process.env.WHATSAPP_TEMPLATE_WEBINAR_STARTING;
   vi.restoreAllMocks();
 });
 
-describe("webinar WhatsApp templates", () => {
+describe("webinar email content", () => {
   const details = {
     title: "Playing spin",
     coachName: "Coach A",
@@ -25,21 +22,18 @@ describe("webinar WhatsApp templates", () => {
   };
 
   it("includes receipt details in purchase confirmation without the join link", () => {
-    process.env.WHATSAPP_TEMPLATE_WEBINAR_PURCHASE = "webinar_paid_confirmation";
-    const template = getWebinarTemplate("PURCHASE_CONFIRMED", details);
-    expect(template.name).toBe("webinar_paid_confirmation");
-    expect(template.parameters).toContain("pay_test_1");
-    expect(template.parameters).toContain("₹499.00");
-    expect(template.parameters).not.toContain(details.joinLink);
+    const email = buildEmailContent("PURCHASE_CONFIRMED", details);
+    expect(email.subject).toContain("Playing spin");
+    expect(email.text).toContain("pay_test_1");
+    expect(email.text).toContain("₹499.00");
+    expect(email.text).not.toContain(details.joinLink);
   });
 
   it("omits the join link from the one-day reminder and includes it in the five-minute reminder", () => {
-    process.env.WHATSAPP_TEMPLATE_WEBINAR_DAY_BEFORE = "webinar_day_before";
-    process.env.WHATSAPP_TEMPLATE_WEBINAR_STARTING = "webinar_starting";
-    const dayBefore = getWebinarTemplate("ONE_DAY_BEFORE", details);
-    const fiveMinutes = getWebinarTemplate("FIVE_MINUTES_BEFORE", details);
-    expect(dayBefore.parameters).not.toContain(details.joinLink);
-    expect(fiveMinutes.parameters).toContain(details.joinLink);
+    const dayBefore = buildEmailContent("ONE_DAY_BEFORE", details);
+    const fiveMinutes = buildEmailContent("FIVE_MINUTES_BEFORE", details);
+    expect(dayBefore.text).not.toContain(details.joinLink);
+    expect(fiveMinutes.text).toContain(details.joinLink);
   });
 });
 

@@ -5,7 +5,6 @@ import {
   WebinarRegistration,
 } from "./models.js";
 import { sendEmail } from "./email.js";
-import { sendWhatsAppTemplateMessage } from "./whatsapp.js";
 import {
   canAccessWebinarJoinLink,
   formatWebinarDateTime,
@@ -37,37 +36,58 @@ const roleLabels: Record<string, string> = {
   GENERAL: "General",
 };
 
-export function getWebinarTemplate(
-  type: NotificationType,
-  details: NotificationDetails,
-) {
+export function buildEmailContent(type: NotificationType, details: NotificationDetails) {
   const dateTime = formatWebinarDateTime(details.startsAt);
-  const common = [
-    details.title,
-    dateTime,
-    details.coachName,
-    roleLabels[details.role] || details.role,
-    details.description,
-  ];
+  const roleName = roleLabels[details.role] || details.role;
   if (type === "PURCHASE_CONFIRMED") {
+    const paymentId = details.paymentId || "Free registration";
+    const amount = details.amountPaise === 0
+      ? "Free"
+      : `₹${(details.amountPaise / 100).toFixed(2)}`;
     return {
-      name: process.env.WHATSAPP_TEMPLATE_WEBINAR_PURCHASE?.trim() || "",
-      parameters: [
-        ...common,
-        details.paymentId || "Free registration",
-        `₹${(details.amountPaise / 100).toFixed(2)}`,
-      ],
+      subject: `Webinar registration confirmed: ${details.title}`,
+      text: [
+        "Your CricketVault webinar registration is confirmed.",
+        "",
+        `Receipt / payment ID: ${paymentId}`,
+        `Amount paid: ${amount}`,
+        `Webinar: ${details.title}`,
+        `Coach: ${details.coachName}`,
+        `Focus area: ${roleName}`,
+        `Date and time (IST): ${dateTime}`,
+        `Description: ${details.description}`,
+        "",
+        "The Zoom meeting link will be emailed to you 5 minutes before the webinar starts.",
+      ].join("\n"),
     };
   }
   if (type === "ONE_DAY_BEFORE") {
     return {
-      name: process.env.WHATSAPP_TEMPLATE_WEBINAR_DAY_BEFORE?.trim() || "",
-      parameters: common,
+      subject: `Reminder: ${details.title} starts tomorrow`,
+      text: [
+        `This is a reminder that your webinar "${details.title}" with ${details.coachName} starts tomorrow.`,
+        "",
+        `Focus area: ${roleName}`,
+        `Date and time (IST): ${dateTime}`,
+        `Description: ${details.description}`,
+        "",
+        "The Zoom meeting link will be emailed to you 5 minutes before the webinar starts.",
+      ].join("\n"),
     };
   }
+  const zoomLinkText = details.joinLink ? `Zoom Link: ${details.joinLink}` : "Zoom link unavailable";
   return {
-    name: process.env.WHATSAPP_TEMPLATE_WEBINAR_STARTING?.trim() || "",
-    parameters: [...common, details.joinLink || ""],
+    subject: `Starting now: ${details.title} (Zoom Link Inside)`,
+    text: [
+      `Your webinar "${details.title}" with ${details.coachName} is starting now!`,
+      "",
+      `Date and time (IST): ${dateTime}`,
+      ``,
+      `Join the webinar using the official Zoom link below:`,
+      zoomLinkText,
+      ``,
+      `See you in the session!`,
+    ].join("\n"),
   };
 }
 
@@ -156,29 +176,6 @@ export async function syncWebinarNotificationSchedule(webinarId: string) {
   );
 }
 
-function buildPurchaseEmail(details: NotificationDetails) {
-  const paymentId = details.paymentId || "Free registration";
-  const amount = details.amountPaise === 0
-    ? "Free"
-    : `₹${(details.amountPaise / 100).toFixed(2)}`;
-  return {
-    subject: `Webinar registration confirmed: ${details.title}`,
-    text: [
-      "Your CricketVault webinar registration is confirmed.",
-      "",
-      `Receipt / payment ID: ${paymentId}`,
-      `Amount paid: ${amount}`,
-      `Webinar: ${details.title}`,
-      `Coach: ${details.coachName}`,
-      `Focus area: ${roleLabels[details.role] || details.role}`,
-      `Date and time (IST): ${formatWebinarDateTime(details.startsAt)}`,
-      `Description: ${details.description}`,
-      "",
-      "The Zoom link is not included in this confirmation. It will be sent by WhatsApp five minutes before the webinar starts.",
-    ].join("\n"),
-  };
-}
-
 async function sendJob(job: {
   _id: unknown;
   registration: unknown;
@@ -186,7 +183,6 @@ async function sendJob(job: {
   type: NotificationType;
   scheduleVersion: number;
   emailSentAt?: Date;
-  whatsappSentAt?: Date;
 }) {
   const [registration, webinar] = await Promise.all([
     WebinarRegistration.findOne({
@@ -262,63 +258,44 @@ async function sendJob(job: {
     ...(registration.paymentId ? { paymentId: registration.paymentId } : {}),
     ...(includeJoinLink ? { joinLink: webinar.zoomLink } : {}),
   };
-  const pendingChannels: Promise<void>[] = [];
-  if (job.type === "PURCHASE_CONFIRMED" && !job.emailSentAt) {
-    const email = buildPurchaseEmail(details);
-    pendingChannels.push(
-      sendEmail({
+
+  if (!job.emailSentAt) {
+    const email = buildEmailContent(job.type, details);
+    try {
+      await sendEmail({
         to: user.email,
         subject: email.subject,
         text: `Hi ${user.name},\n\n${email.text}\n\nCricketVault`,
-      }).then(async () => {
-        await WebinarNotification.updateOne(
-          { _id: job._id },
-          { $set: { emailSentAt: new Date() } },
-        );
-      }),
-    );
-  }
-  if (!job.whatsappSentAt) {
-    const template = getWebinarTemplate(job.type, details);
-    pendingChannels.push(
-      sendWhatsAppTemplateMessage(registration.whatsappNumber, template).then(
-        async () => {
-          await WebinarNotification.updateOne(
-            { _id: job._id },
-            { $set: { whatsappSentAt: new Date() } },
-          );
+        html: `<p>Hi ${user.name.replace(/[&<>"']/g, "")},</p><pre style="font-family:sans-serif;white-space:pre-wrap;">${email.text.replace(/[&<>"']/g, "")}</pre><p>CricketVault</p>`,
+      });
+      await WebinarNotification.updateOne(
+        { _id: job._id },
+        { $set: { emailSentAt: new Date() } },
+      );
+    } catch (error) {
+      const attempts = Number((job as { attempts?: number }).attempts || 1);
+      const retryDelayMs = Math.min(60 * 60_000, 60_000 * 2 ** (attempts - 1));
+      await WebinarNotification.updateOne(
+        { _id: job._id },
+        {
+          $set: {
+            status: "FAILED",
+            nextAttemptAt: new Date(Date.now() + retryDelayMs),
+            lastError: error instanceof Error ? error.message : "Email delivery failed",
+          },
+          $unset: { processingAt: 1 },
         },
-      ),
-    );
+      );
+      console.error(JSON.stringify({
+        level: "error",
+        message: "Webinar notification email delivery failed",
+        notificationId: String(job._id),
+        type: job.type,
+      }));
+      return;
+    }
   }
 
-  const results = await Promise.allSettled(pendingChannels);
-  const failed = results.filter(
-    (result): result is PromiseRejectedResult => result.status === "rejected",
-  );
-  if (failed.length) {
-    const attempts = Number((job as { attempts?: number }).attempts || 1);
-    const retryDelayMs = Math.min(60 * 60_000, 60_000 * 2 ** (attempts - 1));
-    await WebinarNotification.updateOne(
-      { _id: job._id },
-      {
-        $set: {
-          status: "FAILED",
-          nextAttemptAt: new Date(Date.now() + retryDelayMs),
-          lastError: "One or more notification channels failed",
-        },
-        $unset: { processingAt: 1 },
-      },
-    );
-    console.error(JSON.stringify({
-      level: "error",
-      message: "Webinar notification delivery failed",
-      notificationId: String(job._id),
-      type: job.type,
-      failedChannels: failed.length,
-    }));
-    return;
-  }
   await WebinarNotification.updateOne(
     { _id: job._id },
     {

@@ -85,7 +85,6 @@ import {
   getWebinarStatus,
 } from "./webinar-policies.js";
 import { syncWebinarNotificationSchedule } from "./webinar-notifications.js";
-import { assertWhatsAppWebinarTemplatesConfigured } from "./whatsapp.js";
 const secret = () => {
   if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required");
   return process.env.JWT_SECRET;
@@ -2543,13 +2542,6 @@ app.post(
   rateLimit({ windowMs: 15 * 60e3, max: 5 }),
   ...roles("PLAYER", "COACH", "ADMIN"),
   asyncRoute(async (req: Authed, res) => {
-    const input = z
-      .object({
-        whatsappNumber: z.string().trim().min(10).max(20),
-        whatsappConsent: z.literal(true),
-      })
-      .parse(req.body);
-    const whatsappNumber = normalizeIndiaPhoneNumber(input.whatsappNumber);
     const webinar = await Webinar.findOne({
       _id: req.params.id,
       published: true,
@@ -2589,11 +2581,8 @@ app.post(
       );
 
     assertEmailConfigured();
-    assertWhatsAppWebinarTemplatesConfigured();
     if (webinar.pricePaise === 0) {
       if (!registration) registration = new WebinarRegistration(filter);
-      registration.whatsappNumber = whatsappNumber;
-      registration.whatsappConsentAt = new Date();
       registration.amountPaise = 0;
       registration.status = "VERIFIED";
       registration.verifiedAt = new Date();
@@ -2610,14 +2599,10 @@ app.post(
     if (!registration) {
       registration = new WebinarRegistration({
         ...filter,
-        whatsappNumber,
-        whatsappConsentAt: new Date(),
         amountPaise: webinar.pricePaise,
         status: "PENDING",
       });
     } else {
-      registration.whatsappNumber = whatsappNumber;
-      registration.whatsappConsentAt = new Date();
       if (registration.status === "FAILED") {
         registration.status = "PENDING";
         registration.amountPaise = webinar.pricePaise;
