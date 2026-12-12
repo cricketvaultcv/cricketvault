@@ -358,7 +358,7 @@ interface AppContextType {
   submitCoachReview: (videoId: string, reviewData: { technicalObservations: string; strengths: string[]; areasToImprove: string[]; drills: RecommendedDrill[]; tasks: ActionPlanTask[] }) => Promise<{ success: boolean; message?: string }>;
   toggleActionPlanTask: (videoId: string, taskId: string) => Promise<void>;
   purchaseResource: (resourceId: string) => Promise<void>;
-  registerWebinar: (webinarId: string, whatsappNumber: string) => Promise<void>;
+  registerWebinar: (webinarId: string) => Promise<void>;
   addResource: (resource: Omit<CricketResource, 'id'> & { ebookFile?: File; coverFile?: File; previewFiles?: File[]; externalBookUrl?: string }) => Promise<void>;
   deleteResource: (id: string) => Promise<void>;
   markNotificationAsRead: (id: string) => Promise<void>;
